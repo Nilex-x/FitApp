@@ -48,7 +48,7 @@ struct CoachView: View {
                     error = nil
                     Task {
                         do { summary = try await Coach.summary(of: report) }
-                        catch { self.error = error.localizedDescription }
+                        catch { self.error = Coach.message(for: error) }
                         working = false
                     }
                 }
@@ -137,7 +137,7 @@ struct ReplacementView: View {
                 catalogID: Catalog.entry(forKey: exercise.key)?.id
             )
         } catch {
-            self.error = error.localizedDescription
+            self.error = Coach.message(for: error)
         }
     }
 }

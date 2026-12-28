@@ -29,6 +29,11 @@ enum Coach {
         return Array(all.sorted { ($0.name.count, $0.name) < ($1.name.count, $1.name) }.prefix(limit))
     }
 
+    /// Les erreurs du modèle sont techniques et en anglais.
+    static func message(for error: Error) -> String {
+        (error as? NoSuggestion)?.errorDescription ?? "Le modèle n'a pas pu répondre. Réessaie dans un instant."
+    }
+
     struct Suggestion: Identifiable {
         let entry: CatalogEntry
         let reason: String
