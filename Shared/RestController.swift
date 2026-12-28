@@ -79,7 +79,9 @@ final class RestController {
     }
 
     private nonisolated static func updateActivity(_ state: RestActivityAttributes.ContentState?) async {
-        let activities = Activity<RestActivityAttributes>.activities
+        let all = Activity<RestActivityAttributes>.activities
+        // Une activité terminée ou balayée reste listée un moment : on ne la réutilise pas.
+        let activities = all.filter { $0.activityState == .active || $0.activityState == .stale }
         guard let state else {
             for activity in activities { await activity.end(nil, dismissalPolicy: .immediate) }
             return

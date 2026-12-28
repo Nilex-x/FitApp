@@ -38,6 +38,18 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["+15 s"].exists, "Le repos aurait dû être passé depuis l'île")
 
+        // La Live Activity doit revenir au repos suivant.
+        app.buttons["Valider la série 2"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["+15 s"].waitForExistence(timeout: 5))
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        XCTAssertTrue(springboard.buttons["Passer"].waitForExistence(timeout: 5), "Pas de Live Activity au 2e repos")
+        springboard.buttons["Passer"].tap()
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
+
         app.swipeUp(velocity: .fast)
         let finish = app.buttons["Terminer la séance"]
         while !finish.isHittable { app.swipeUp(velocity: .fast) }
@@ -55,7 +67,7 @@ final class SessionFlowTests: XCTestCase {
         app.buttons.matching(identifier: "Abandonner").element(boundBy: 1).tap()
 
         // Suppression depuis le carnet.
-        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '1 série'")).firstMatch
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '2 séries'")).firstMatch
         XCTAssertTrue(scrollTo(row, app))
         row.tap()
         app.buttons["Supprimer la séance"].tap()
@@ -67,6 +79,34 @@ final class SessionFlowTests: XCTestCase {
         app.staticTexts["Pull"].firstMatch.tap()
         snapshot(app, "6-editeur")
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    func testSaisieDeLaChargeAuClavier() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        startPush(app)
+        let fields = app.textFields
+        // Champs 0 à 2 : premier exercice ; 3 à 5 : deuxième.
+        fields.element(boundBy: 3).tap()
+        fields.element(boundBy: 3).typeText("20")
+        // Validation directe, clavier encore ouvert.
+        app.buttons.matching(identifier: "Valider la série 1").element(boundBy: 1).tap()
+        allowNotificationsIfAsked()
+        XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+        app.buttons["Passer"].tap()
+        XCTAssertTrue(app.buttons["Série 1 faite"].waitForExistence(timeout: 5))
+        for index in 3...5 { XCTAssertEqual(fields.element(boundBy: index).value as? String, "20", "champ \(index)") }
+        XCTAssertEqual(fields.element(boundBy: 0).value as? String, "kg")
+
+        // D'un champ à l'autre sans fermer le clavier.
+        fields.element(boundBy: 0).tap()
+        fields.element(boundBy: 0).typeText("60")
+        fields.element(boundBy: 1).tap()
+        XCTAssertEqual(fields.element(boundBy: 0).value as? String, "60")
+        XCTAssertEqual(fields.element(boundBy: 2).value as? String, "60")
+        snapshot(app, "clavier")
     }
 
     @MainActor

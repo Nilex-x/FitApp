@@ -53,7 +53,7 @@ struct TodayView: View {
                     }
                     if !history.isEmpty {
                         Text("Carnet").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                        ForEach(history.prefix(20)) { session in
+                        ForEach(history) { session in
                             NavigationLink {
                                 SessionDetailView(session: session)
                             } label: {
