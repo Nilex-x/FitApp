@@ -22,7 +22,7 @@ struct SessionView: View {
     @State private var undone: Undone?
     /// Série qui a lancé le repos en cours.
     @State private var restSet: SetEntry?
-    @AppStorage("quickEntry") private var quickEntry = false
+    @AppStorage("quickEntry") private var quickEntry = true
     @AppStorage("detailedRIR") private var detailedRIR = false
     @FocusState private var typing: Bool
     /// Dernière performance par clé d'exercice : lue à l'ouverture et au remplacement,
@@ -85,7 +85,7 @@ struct SessionView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle(session.isDeload ? "\(session.name) (décharge)"
+            .navigationTitle(session.isDeload ? "\(session.name) (allégée)"
                              : session.cycleWeek.map { "\(session.name) · semaine \($0)" } ?? session.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -93,8 +93,8 @@ struct SessionView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("Options", systemImage: "ellipsis.circle") {
                         Button("Organiser la séance", systemImage: "arrow.up.arrow.down") { organize() }
-                        Toggle("Saisie rapide", isOn: $quickEntry)
-                        Toggle("RIR détaillé", isOn: $detailedRIR)
+                        Toggle("Demander la difficulté", isOn: Binding(get: { !quickEntry }, set: { quickEntry = !$0 }))
+                        Toggle("Noter les répétitions en réserve (RIR)", isOn: $detailedRIR)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -368,7 +368,7 @@ struct SessionView: View {
                         .frame(width: 44, height: 44)
                 }
             }
-            Text("\(entry.repMin)-\(entry.repMax) reps · repos \(formatDuration(Double(entry.restSeconds))) · RIR 1-3"
+            Text("\(entry.repMin)-\(entry.repMax) reps · repos \(formatDuration(Double(entry.restSeconds)))"
                  + (entry.exercise?.equipment == "Haltères" ? " · kg par haltère" : ""))
                 .font(.caption).foregroundStyle(Theme.secondary)
             RecommendationCard(entry: entry, previous: previous)

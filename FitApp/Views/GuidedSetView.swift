@@ -20,20 +20,28 @@ struct GuidedSetView: View {
 
     var body: some View {
         let increment = entry.exercise?.increment ?? 2.5
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 Text((set.isWarmup ? "Échauffement" : "Série \(set.position + 1) sur \((entry.sets.map(\.position).max() ?? 0) + 1)") +
                      (entry.supersetGroup == nil ? "" : " · Superset"))
                     .font(.headline).foregroundStyle(Theme.accent)
                 Text(entry.exercise?.name ?? "Exercice").font(.title.bold())
-                if !set.isWarmup { SetKindMenu(set: set) }
-                Text("Objectif \(entry.repMin)–\(entry.repMax) reps · Repos \(formatDuration(Double(entry.restSeconds)))")
+                // Un type particulier change la façon de faire la série : il reste visible.
+                if !set.isWarmup, set.setKind != .normal {
+                    Label(set.setKind.label, systemImage: "tag").font(.subheadline.bold()).foregroundStyle(Theme.alert)
+                }
+                Text("Vise \(entry.repMin) à \(entry.repMax) \(set.setKind == .isometric ? "secondes" : "répétitions") · repos \(formatDuration(Double(entry.restSeconds)))")
                     .foregroundStyle(Theme.secondary)
                 if let previous {
                     Text("Dernière fois · " + (previous.weight.map { "\(formatWeight($0)) kg × " } ?? "") +
                          "\(previous.reps) reps" + (previous.muscleFailure ? " · Échec musculaire" : ""))
                         .font(.footnote).foregroundStyle(Theme.secondary)
                 }
+            }
+            // La première fois, on regarde comment faire ; ensuite, le conseil de charge passe devant.
+            // Il doit rester au-dessus du bouton de validation, qui le masquerait plus bas.
+            if previous == nil, let exercise = entry.exercise {
+                howTo(exercise)
             }
             RecommendationCard(entry: entry, previous: performance)
             VStack(spacing: 10) {
@@ -47,6 +55,10 @@ struct GuidedSetView: View {
                         .multilineTextAlignment(.center).font(.title2.bold())
                     adjust("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
                 }
+                if let hint = weightHint {
+                    Text(hint).font(.footnote).foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Divider()
                 Text(set.setKind == .isometric ? "Secondes tenues"
                      : set.setKind == .unilateral ? "Répétitions par côté" : "Répétitions réussies").font(.subheadline)
@@ -57,26 +69,34 @@ struct GuidedSetView: View {
                         .accessibilityLabel("\(set.reps) répétitions réussies")
                     adjust("plus", "Une rep de plus") { update(set.reps + 1) }
                 }
-                Button(counting ? "Répétition faite  +1" : "Compter depuis la première rep") {
-                    update(counting ? set.reps + 1 : 1)
-                    counting = true
-                }
-                .font(.headline).frame(maxWidth: .infinity, minHeight: 46)
-                .background(Theme.accent.opacity(0.1), in: .rect(cornerRadius: 14))
             }.card()
-            if quick {
-                DisclosureGroup(set.effortDescription.isEmpty ? "Noter la difficulté (facultatif)" : set.effortDescription) {
-                    EffortEditor(set: set)
-                }
-                .card()
-            } else {
+            if previous != nil, let exercise = entry.exercise {
+                howTo(exercise)
+            }
+            // Difficulté demandée à chaque série : réglage choisi dans le menu de la séance.
+            if !quick {
                 EffortEditor(set: set).card()
             }
+            DisclosureGroup("Options de la série") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !set.isWarmup { SetKindMenu(set: set) }
+                    Button(counting ? "Répétition faite  +1" : "Compter depuis la première rep") {
+                        update(counting ? set.reps + 1 : 1)
+                        counting = true
+                    }
+                    .font(.headline).frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.accent.opacity(0.1), in: .rect(cornerRadius: 14))
+                    if quick {
+                        EffortEditor(set: set)
+                    }
+                    Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = true }
+                        .frame(minHeight: 44)
+                }
+                .padding(.top, 8)
+            }
+            .card()
             if let upNext {
                 Text(upNext).font(.subheadline).foregroundStyle(Theme.secondary)
-            }
-            if let exercise = entry.exercise {
-                illustration(of: exercise)
             }
         }
         .padding()
@@ -85,40 +105,50 @@ struct GuidedSetView: View {
         }
     }
 
+    /// Aide à la première charge, tant qu'aucune n'est connue. Sans objet au poids du corps ou à l'élastique.
+    private var weightHint: String? {
+        guard set.weight == nil, previous == nil,
+              !["Poids du corps", "Élastique"].contains(entry.exercise?.equipment ?? "") else { return nil }
+        let bar = entry.exercise?.equipment == "Barre" ? " Une barre olympique pèse 20 kg à vide." : ""
+        return "Première fois ? Commence léger : tu dois réussir toutes les répétitions sans forcer." + bar
+    }
+
+    /// Photos et consignes de l'exercice.
     @ViewBuilder
-    private func illustration(of exercise: Exercise) -> some View {
+    private func howTo(_ exercise: Exercise) -> some View {
         let catalog = Catalog.entry(forKey: exercise.key)
         let steps = Catalog.french[exercise.key]?.steps ?? catalog?.instructions ?? []
-        VStack(alignment: .leading, spacing: 10) {
-            if let catalog, catalog.images > 0 {
-                HStack(spacing: 8) {
-                    ForEach(0..<min(2, catalog.images), id: \.self) { index in
-                        CatalogImage(url: catalog.imageURL(index), maxPixel: 600) { ProgressView() }
-                            .frame(maxWidth: .infinity, maxHeight: 120)
-                            .clipShape(.rect(cornerRadius: 12))
+        let images = min(2, catalog?.images ?? 0)
+        if images > 0 || !steps.isEmpty || !exercise.settingsSummary.isEmpty || exercise.note != nil {
+            VStack(alignment: .leading, spacing: 10) {
+                if let catalog, images > 0 {
+                    HStack(spacing: 8) {
+                        ForEach(0..<images, id: \.self) { index in
+                            CatalogImage(url: catalog.imageURL(index), maxPixel: 600) { ProgressView() }
+                                .frame(maxWidth: .infinity, maxHeight: 100)
+                                .clipShape(.rect(cornerRadius: 12))
+                        }
                     }
+                    .accessibilityHidden(true)
                 }
-                .accessibilityHidden(true)
-            }
-            if !exercise.settingsSummary.isEmpty {
-                Text(exercise.settingsSummary).font(.subheadline.weight(.semibold))
-            }
-            if let note = exercise.note {
-                Text(note).font(.subheadline).foregroundStyle(Theme.secondary)
-            }
-            Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = true }
-                .frame(minHeight: 44)
-            if !steps.isEmpty {
-                DisclosureGroup("Consignes") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            Text("\(index + 1). \(step)").frame(maxWidth: .infinity, alignment: .leading)
+                if !exercise.settingsSummary.isEmpty {
+                    Text(exercise.settingsSummary).font(.subheadline.weight(.semibold))
+                }
+                if let note = exercise.note {
+                    Text(note).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+                if !steps.isEmpty {
+                    DisclosureGroup("Comment faire") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                                Text("\(index + 1). \(step)").frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                     }
                 }
             }
+            .card()
         }
-        .card()
     }
 
     private func update(_ count: Int) {
