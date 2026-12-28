@@ -54,4 +54,24 @@ import Testing
         #expect(ordered[0].exercise === original && ordered[0].sets.count == 1)
         #expect(ordered[1].exercise === other && ordered[1].ordered.map(\.position) == [1, 2])
     }
+
+    @Test func remplacementGardeLeDropsetPlusLeger() throws {
+        let session = try pushSession()
+        let entry = session.ordered[0]
+        let other = try facePull()
+        let extra = SetEntry(position: 3, weight: 10, reps: 8)
+        context.insert(extra)
+        extra.kind = SetKind.dropset.rawValue
+        extra.sessionExercise = entry
+        let previous = Store.startSession(from: try context.fetch(FetchDescriptor<WorkoutTemplate>(sortBy: [SortDescriptor(\.position)]))[0], deload: false, in: context)
+        previous.ordered[0].exercise = other
+        for set in previous.ordered[0].sets {
+            set.weight = 40
+            set.completedAt = .now
+        }
+        previous.endedAt = .now
+        Store.replace(entry, with: other, in: context)
+        #expect(entry.ordered.dropLast().allSatisfy { $0.weight == 40 })
+        #expect(entry.ordered.last?.weight == CycleWeek(load: -20).apply(to: 40, step: other.increment))
+    }
 }
