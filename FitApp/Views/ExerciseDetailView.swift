@@ -1,4 +1,3 @@
-import Charts
 import FitCore
 import SwiftData
 import SwiftUI
@@ -96,21 +95,7 @@ struct ExerciseDetailView: View {
             if let trend = Trend.detect(history) { TrendLabel(trend: trend).card() }
             RecordsCard(history: history)
 
-            let points = history.compactMap { item in
-                item.topWeight.map { (date: item.date, kg: $0) }
-            }
-            if points.count >= 2 {
-                VStack(alignment: .leading) {
-                    Text("Charge la plus lourde par séance").font(.headline)
-                    Chart(points, id: \.date) { point in
-                        LineMark(x: .value("Date", point.date), y: .value("kg", point.kg))
-                        PointMark(x: .value("Date", point.date), y: .value("kg", point.kg))
-                    }
-                    .chartYScale(domain: .automatic(includesZero: false))
-                    .frame(height: 160)
-                }
-                .card()
-            }
+            ExerciseChart(history: history)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Historique").font(.headline)

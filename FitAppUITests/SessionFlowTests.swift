@@ -60,7 +60,7 @@ final class SessionFlowTests: XCTestCase {
         app.buttons["Correct"].tap()
         snapshot(app, "4-bilan")
         app.buttons["Enregistrer"].tap()
-        XCTAssertTrue(app.staticTexts["Carnet"].waitForExistence(timeout: 5) || scrollTo(app.staticTexts["Carnet"], app))
+        XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
 
         // Abandon d'une séance.
         app.swipeDown(velocity: .fast)
@@ -69,13 +69,14 @@ final class SessionFlowTests: XCTestCase {
         app.buttons["Abandonner"].firstMatch.tap()
         app.buttons.matching(identifier: "Abandonner").element(boundBy: 1).tap()
 
-        // Suppression depuis le carnet.
+        // Suppression depuis le carnet, sous le calendrier.
+        openCalendar(app)
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '2 séries'")).firstMatch
         XCTAssertTrue(scrollTo(row, app))
         row.tap()
         app.buttons["Supprimer la séance"].tap()
         app.buttons["Supprimer"].tap()
-        XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Calendrier"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Programmes"].tap()
         snapshot(app, "5-programmes")
@@ -281,7 +282,7 @@ final class SessionFlowTests: XCTestCase {
         }
         snapshot(app, "22-accueil")
         app.tabBars.buttons["Progrès"].tap()
-        app.buttons["Records"].tap()
+        app.segmentedControls.buttons["Exercices"].tap()
         app.staticTexts["Développé couché barre"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Charge max"].waitForExistence(timeout: 5))
         snapshot(app, "23-records")
@@ -290,6 +291,55 @@ final class SessionFlowTests: XCTestCase {
         compare.tap()
         XCTAssertTrue(app.navigationBars["Comparer"].waitForExistence(timeout: 5))
         snapshot(app, "24-comparaison")
+    }
+
+    @MainActor
+    private func openCalendar(_ app: XCUIApplication) {
+        let week = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Cette semaine'")).firstMatch
+        for _ in 0..<5 where !week.isHittable { app.swipeDown() }
+        week.tap()
+        XCTAssertTrue(app.navigationBars["Calendrier"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testTableauDeBordCalendrierEtCarte() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        startPush(app, guided: true)
+        app.buttons["Plus lourd"].firstMatch.tap()
+        app.buttons["Série terminée"].tap()
+        XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+        app.buttons["Passer"].tap()
+        let finish = app.buttons["Terminer la séance"]
+        XCTAssertTrue(scrollTo(finish, app))
+        finish.tap()
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
+        snapshot(app, "30-accueil")
+        openCalendar(app)
+        snapshot(app, "31-calendrier")
+        // Le premier jour du mois doit être dans la grille.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH '1 '")).firstMatch.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.tabBars.buttons["Progrès"].tap()
+        XCTAssertTrue(app.staticTexts["Semaine en cours"].waitForExistence(timeout: 5))
+        snapshot(app, "32-carte")
+        app.buttons["Objectifs"].tap()
+        XCTAssertTrue(app.navigationBars["Objectifs"].waitForExistence(timeout: 5))
+        snapshot(app, "33-objectifs")
+        app.buttons["OK"].tap()
+        let chest = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Pectoraux'")).firstMatch
+        XCTAssertTrue(scrollTo(chest, app))
+        chest.tap()
+        XCTAssertTrue(app.navigationBars["Pectoraux"].waitForExistence(timeout: 5))
+        snapshot(app, "34-muscle")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.segmentedControls.buttons["Exercices"].tap()
+        app.staticTexts["Développé couché barre"].firstMatch.tap()
+        XCTAssertTrue(scrollTo(app.staticTexts["Charge la plus lourde"], app))
+        app.swipeUp()
+        snapshot(app, "35-graphique")
     }
 
     @MainActor

@@ -1,10 +1,11 @@
+import FitCore
 import Foundation
 import SwiftData
 
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 4
+    static let currentVersion = 5
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -12,6 +13,19 @@ struct Backup: Codable {
     var templates: [TemplateData]
     var sessions: [SessionData]
     var weights: [WeightData]
+    /// Absents des sauvegardes d'avant la version 5.
+    var goals: [GoalData]?
+    var plannedDays: [DayData]?
+
+    struct GoalData: Codable {
+        var muscle: String
+        var minimum, maximum: Double
+    }
+
+    struct DayData: Codable {
+        var day: Int
+        var workout: String?
+    }
 
     struct ExerciseData: Codable {
         var key: String
@@ -28,6 +42,7 @@ struct Backup: Codable {
         var weekdays: [Int]
         var position: Int
         var items: [ItemData]
+        var uid: UUID?
     }
 
     struct ItemData: Codable {
@@ -44,6 +59,7 @@ struct Backup: Codable {
         var isDeload: Bool
         var note: String?
         var entries: [EntryData]
+        var templateID: UUID?
     }
 
     struct EntryData: Codable {
@@ -106,6 +122,8 @@ struct Backup: Codable {
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
         let positions = 0..<10_000
+        guard (goals ?? []).allSatisfy({ $0.minimum >= 0 && $0.minimum <= $0.maximum && $0.maximum <= 100 })
+        else { throw Failure.invalid("objectif hors limites") }
         // Les échauffements ont des rangs négatifs.
         let setPositions = -100..<10_000
         for template in templates {
@@ -166,7 +184,7 @@ extension Store {
                                     repMax: item.repMax, restSeconds: item.restSeconds,
                                     supersetGroup: item.supersetGroup)
                           }
-                      })
+                      }, uid: template.uid)
             },
             // Une séance en cours n'est pas sauvegardée.
             sessions: sessions.compactMap { session in
@@ -183,10 +201,14 @@ extension Store {
                                         difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
                                         completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir)
                               })
-                    }
+                    }, templateID: session.templateID
                 )
             },
-            weights: weights.map { .init(date: $0.date, kg: $0.kg, source: $0.source, healthUUID: $0.healthUUID) }
+            weights: weights.map { .init(date: $0.date, kg: $0.kg, source: $0.source, healthUUID: $0.healthUUID) },
+            goals: try context.fetch(FetchDescriptor<MuscleGoal>(sortBy: [SortDescriptor(\.muscle)]))
+                .map { .init(muscle: $0.muscle, minimum: $0.minimum, maximum: $0.maximum) },
+            plannedDays: try context.fetch(FetchDescriptor<PlannedDay>(sortBy: [SortDescriptor(\.day)]))
+                .map { .init(day: $0.day, workout: $0.workout) }
         )
     }
 
@@ -228,6 +250,7 @@ extension Store {
         for data in backup.templates {
             let template = WorkoutTemplate(name: data.name, weekdays: data.weekdays, position: data.position)
             context.insert(template)
+            template.uid = data.uid
             for value in data.items {
                 let item = TemplateExercise(position: value.position, sets: value.sets, repMin: value.repMin,
                                             repMax: value.repMax, restSeconds: value.restSeconds,
@@ -238,6 +261,10 @@ extension Store {
             }
         }
 
+        // Comme les programmes, objectifs et planning viennent de la sauvegarde. Une ancienne n'y touche pas.
+        for data in backup.goals ?? [] { try setGoal(data.muscle, Goal(minimum: data.minimum, maximum: data.maximum), in: context) }
+        for data in backup.plannedDays ?? [] { try setPlan(data.day, workout: data.workout, in: context) }
+
         var summary = Backup.Summary()
         var starts = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.startedAt))
         for data in backup.sessions where starts.insert(data.startedAt).inserted {
@@ -246,6 +273,7 @@ extension Store {
             session.endedAt = data.endedAt
             session.feeling = data.feeling
             session.note = data.note
+            session.templateID = data.templateID
             for value in data.entries {
                 let entry = SessionExercise(position: value.position, supersetGroup: value.supersetGroup,
                                             repMin: value.repMin, repMax: value.repMax,

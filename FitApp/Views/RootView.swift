@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt == nil }) private var openSessions: [WorkoutSession]
     @State private var presented: WorkoutSession?
     /// Une restauration remplace les programmes : leur navigation repart de zéro.
@@ -23,9 +24,13 @@ struct RootView: View {
             }
         }
         .saveErrorAlert()
+        .task { Store.freezePlan(in: context) }
         .fullScreenCover(item: $presented) { SessionView(session: $0) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await RestController.shared.clearIfFinished() } }
+            if phase == .active {
+                Store.freezePlan(in: context)
+                Task { await RestController.shared.clearIfFinished() }
+            }
         }
     }
 }

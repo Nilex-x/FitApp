@@ -157,7 +157,8 @@ extension Store {
         context.saveReporting()
     }
 
-    static func weeklyReport(sessions: [WorkoutSession], weights: [BodyWeight], now: Date = .now) -> WeeklyReport {
+    static func weeklyReport(sessions: [WorkoutSession], weights: [BodyWeight], now: Date = .now,
+                             goals: [String: Goal] = Goal.resolved([:])) -> WeeklyReport {
         let week = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: now)!
         let inWeek = sessions.filter { $0.endedAt != nil && $0.startedAt >= week.start && $0.startedAt < week.end }
         return WeeklyReport(
@@ -165,7 +166,8 @@ extension Store {
             sets: inWeek.flatMap(\.exercises).reduce(0) { $0 + $1.done.count },
             muscleSets: weeklyVolume(inWeek, week: week),
             feelings: inWeek.compactMap(\.feeling),
-            weightChange: WeightTrend.weeklyChange(weights.map { (date: $0.date, kg: $0.kg) }, now: now)
+            weightChange: WeightTrend.weeklyChange(weights.map { (date: $0.date, kg: $0.kg) }, now: now),
+            goals: goals
         )
     }
 }

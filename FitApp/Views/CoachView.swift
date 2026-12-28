@@ -3,6 +3,7 @@ import SwiftData
 import SwiftUI
 
 struct CoachView: View {
+    @Environment(\.modelContext) private var context
     @Query private var sessions: [WorkoutSession]
     @Query private var weights: [BodyWeight]
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
@@ -33,7 +34,7 @@ struct CoachView: View {
     }
 
     private var summaryCard: some View {
-        let report = Store.weeklyReport(sessions: sessions, weights: weights)
+        let report = Store.weeklyReport(sessions: sessions, weights: weights, goals: Store.goals(in: context))
         return VStack(alignment: .leading, spacing: 10) {
             Text("Ma semaine").font(.headline)
             // Les chiffres affichés viennent du code, pas du modèle.

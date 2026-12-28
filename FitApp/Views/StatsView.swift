@@ -5,7 +5,7 @@ import SwiftUI
 
 struct StatsView: View {
     private enum Page: String, CaseIterable {
-        case volume = "Volume", exercises = "Records", weight = "Poids"
+        case volume = "Volume", exercises = "Exercices", weight = "Poids"
     }
     @State private var page = Page.volume
 
@@ -26,81 +26,6 @@ struct StatsView: View {
             .background(Theme.background)
             .navigationTitle("Progrès")
         }
-    }
-}
-
-private struct VolumeView: View {
-    @State private var weeksAgo = 0
-
-    private var week: DateInterval {
-        let calendar = Calendar(identifier: .iso8601)
-        let day = calendar.date(byAdding: .weekOfYear, value: -weeksAgo, to: .now)!
-        return calendar.dateInterval(of: .weekOfYear, for: day)!
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                HStack {
-                    Button("Semaine précédente", systemImage: "chevron.left") { weeksAgo += 1 }
-                        .frame(width: 44, height: 44)
-                    Spacer()
-                    Text(weeksAgo == 0 ? "Semaine en cours"
-                         : "Semaine du \(week.start.formatted(.dateTime.day().month()))")
-                        .font(.headline)
-                    Spacer()
-                    Button("Semaine suivante", systemImage: "chevron.right") { weeksAgo -= 1 }
-                        .frame(width: 44, height: 44)
-                        .disabled(weeksAgo == 0)
-                }
-                .labelStyle(.iconOnly)
-                Text("Cible : 10 à 20 séries. Muscle secondaire : une demi-série.")
-                    .font(.caption).foregroundStyle(Theme.secondary)
-                WeekTotals(week: week)
-            }
-            .padding()
-        }
-    }
-}
-
-private struct WeekTotals: View {
-    let week: DateInterval
-    @Query private var sessions: [WorkoutSession]
-
-    init(week: DateInterval) {
-        self.week = week
-        _sessions = Query(filter: Store.sessions(in: week))
-    }
-
-    var body: some View {
-        let totals = Store.weeklyVolume(sessions, week: week)
-        let muscles = Volume.tracked + totals.keys.filter { !Volume.tracked.contains($0) }.sorted()
-        if sessions.isEmpty {
-            ContentUnavailableView("Aucune séance cette semaine", systemImage: "chart.bar",
-                description: Text("Les séries validées apparaîtront ici une fois ta séance enregistrée."))
-        } else {
-            ForEach(muscles, id: \.self) { muscle in
-                row(muscle, totals[muscle] ?? 0, tracked: Volume.tracked.contains(muscle))
-            }
-        }
-    }
-
-    private func row(_ muscle: String, _ sets: Double, tracked: Bool) -> some View {
-        let status = Volume.status(sets)
-        let color = !tracked || status == .inRange ? Theme.accent : Theme.alert
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(muscle)
-                Spacer()
-                if tracked, status != .inRange {
-                    Text(status == .below ? "sous la cible" : "au-dessus").font(.caption).foregroundStyle(Theme.alert)
-                }
-                Text(formatWeight(sets)).font(.headline.monospacedDigit())
-            }
-            ProgressView(value: min(sets, Volume.target.upperBound), total: Volume.target.upperBound)
-                .tint(color)
-        }
-        .card()
     }
 }
 

@@ -4,11 +4,12 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV5: VersionedSchema {
-    static let versionIdentifier = Schema.Version(5, 0, 0)
+enum SchemaV6: VersionedSchema {
+    static let versionIdentifier = Schema.Version(6, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
-         WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
+         WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self,
+         MuscleGoal.self, PlannedDay.self]
     }
 
     @Model final class Exercise {
@@ -40,6 +41,8 @@ enum SchemaV5: VersionedSchema {
 
     @Model final class WorkoutTemplate {
         var name: String
+        /// Identifiant stable, attribué à la première séance lancée.
+        var uid: UUID?
         var weekdays: [Int]
         var position: Int
         @Relationship(deleteRule: .cascade, inverse: \TemplateExercise.template)
@@ -79,6 +82,8 @@ enum SchemaV5: VersionedSchema {
         var feeling: String?
         var isDeload: Bool
         var note: String?
+        /// Programme d'origine. Nil pour les séances d'avant la V1.3.
+        var templateID: UUID?
         @Relationship(deleteRule: .cascade, inverse: \SessionExercise.session)
         var exercises: [SessionExercise] = []
 
@@ -146,18 +151,46 @@ enum SchemaV5: VersionedSchema {
             self.source = source
         }
     }
+
+    /// Cible hebdomadaire réglée. Un maximum à zéro retire l'objectif.
+    @Model final class MuscleGoal {
+        @Attribute(.unique) var muscle: String
+        var minimum: Double
+        var maximum: Double
+
+        init(muscle: String, minimum: Double, maximum: Double) {
+            self.muscle = muscle
+            self.minimum = minimum
+            self.maximum = maximum
+        }
+    }
+
+    /// Exception datée au planning, ou jour passé figé. `workout` nil : repos.
+    @Model final class PlannedDay {
+        /// 20261228.
+        @Attribute(.unique) var day: Int
+        var workout: String?
+
+        init(day: Int, workout: String?) {
+            self.day = day
+            self.workout = workout
+        }
+    }
 }
-typealias Exercise = SchemaV5.Exercise
-typealias WorkoutTemplate = SchemaV5.WorkoutTemplate
-typealias TemplateExercise = SchemaV5.TemplateExercise
-typealias WorkoutSession = SchemaV5.WorkoutSession
-typealias SessionExercise = SchemaV5.SessionExercise
-typealias SetEntry = SchemaV5.SetEntry
-typealias BodyWeight = SchemaV5.BodyWeight
+
+typealias Exercise = SchemaV6.Exercise
+typealias WorkoutTemplate = SchemaV6.WorkoutTemplate
+typealias TemplateExercise = SchemaV6.TemplateExercise
+typealias WorkoutSession = SchemaV6.WorkoutSession
+typealias SessionExercise = SchemaV6.SessionExercise
+typealias SetEntry = SchemaV6.SetEntry
+typealias BodyWeight = SchemaV6.BodyWeight
+typealias MuscleGoal = SchemaV6.MuscleGoal
+typealias PlannedDay = SchemaV6.PlannedDay
 
 enum MigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
     }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ou avec valeur par défaut ajoutés : la migration automatique suffit.
@@ -166,6 +199,7 @@ enum MigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
+            .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
         ]
     }
 }
