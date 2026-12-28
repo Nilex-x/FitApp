@@ -164,6 +164,33 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testSaisieRapideAnnulationEtExerciceAjoute() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        startPush(app, guided: true)
+        app.buttons["Série terminée"].tap()
+        XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+        app.buttons["Passer"].tap()
+        XCTAssertTrue(app.staticTexts["Série 2 sur 3"].waitForExistence(timeout: 5))
+        app.buttons["Annuler la série"].tap()
+        XCTAssertTrue(app.staticTexts["Série 1 sur 3"].waitForExistence(timeout: 5))
+        app.buttons["Rétablir"].tap()
+        XCTAssertTrue(app.staticTexts["Série 2 sur 3"].waitForExistence(timeout: 5))
+        snapshot(app, "saisie-rapide")
+
+        app.buttons["Options"].tap()
+        app.buttons["Organiser la séance"].tap()
+        let add = app.buttons["Ajouter un exercice"]
+        XCTAssertTrue(scrollTo(add, app))
+        snapshot(app, "organiser")
+        add.tap()
+        app.buttons["Développé couché barre"].firstMatch.tap()
+        app.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["1 série validée sur 23"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     private func startPush(_ app: XCUIApplication, guided: Bool = false) {
         let menu = app.buttons["Faire une autre séance"]
         XCTAssertTrue(scrollTo(menu, app))

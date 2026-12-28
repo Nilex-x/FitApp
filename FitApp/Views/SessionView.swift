@@ -16,6 +16,13 @@ struct SessionView: View {
     @State private var confirmAbandon = false
     @State private var validations = 0
     @State private var replacing: SessionExercise?
+    @State private var organizing = false
+    @State private var editingSettings: Exercise?
+    /// Dernière validation annulée, pour pouvoir la rétablir.
+    @State private var undone: Undone?
+    /// Série qui a lancé le repos en cours.
+    @State private var restSet: SetEntry?
+    @AppStorage("quickEntry") private var quickEntry = false
     @FocusState private var typing: Bool
     /// Dernière performance par clé d'exercice : lue à l'ouverture et au remplacement,
     /// pas à chaque touche.
@@ -26,6 +33,7 @@ struct SessionView: View {
             VStack(spacing: 0) {
                 SessionProgress(session: session)
                     .padding(.horizontal).padding(.vertical, 10)
+                historyBar
                 Picker("Mode de séance", selection: $guided) {
                     Text("Guidé").tag(true)
                     Text("Liste").tag(false)
@@ -37,9 +45,17 @@ struct SessionView: View {
                         let previous = entry.exercise.flatMap { previousByKey[$0.key]?.sets } ?? []
                         GuidedSetView(entry: entry, set: current,
                                       previous: previous.indices.contains(current.position) ? previous[current.position] : nil,
+                                      upNext: upNext(after: current), quick: quickEntry,
                                       changeWeight: { changeWeight(of: current, in: entry, to: $0) },
-                                      complete: { toggle(current, in: entry) }, editing: $typing)
+                                      editing: $typing)
                             .disabled(transitioning || rest.timer != nil)
+                        if Store.canPostpone(entry) {
+                            Button("Reporter en fin de séance", systemImage: "arrow.down.to.line") {
+                                Store.postpone(entry, in: context)
+                            }
+                            .frame(minHeight: 44)
+                            .disabled(transitioning || rest.timer != nil)
+                        }
                         Button("Terminer la séance") {
                             Task { await rest.stop() }
                             showSummary = true
@@ -52,6 +68,10 @@ struct SessionView: View {
                         VStack(spacing: 14) {
                             HeartRateBadge().frame(maxWidth: .infinity, alignment: .leading)
                             ForEach(session.ordered) { entry in exerciseCard(entry) }
+                            Button("Organiser ou ajouter un exercice", systemImage: "arrow.up.arrow.down") {
+                                organize()
+                            }
+                            .frame(minHeight: 44)
                             PrimaryButton(title: "Terminer la séance") {
                                 Task { await rest.stop() }
                                 showSummary = true
@@ -67,6 +87,12 @@ struct SessionView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu("Options", systemImage: "ellipsis.circle") {
+                        Button("Organiser la séance", systemImage: "arrow.up.arrow.down") { organize() }
+                        Toggle("Saisie rapide", isOn: $quickEntry)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Abandonner", systemImage: "trash", role: .destructive) { confirmAbandon = true }
                 }
@@ -84,6 +110,10 @@ struct SessionView: View {
                                 do { try await Task.sleep(for: .seconds(max(0, remaining))) } catch { return }
                                 if feedbackEnd == end { feedbackEnd = nil }
                             }
+                    }
+                    if guided, rest.timer == nil, let current = session.nextSet,
+                       let entry = current.sessionExercise {
+                        validationBar(current, in: entry)
                     }
                     if typing {
                         HStack {
@@ -121,9 +151,16 @@ struct SessionView: View {
             do { try await Task.sleep(for: .seconds(timer.remaining(at: .now))) } catch { return }
             if rest.timer == timer { await rest.clearIfFinished() }
         }
+        .sheet(isPresented: $organizing) {
+            OrganizeSessionView(session: session)
+        }
+        .sheet(item: $editingSettings) { ExerciseSettingsView(exercise: $0) }
         .sheet(item: $replacing) { entry in
             if let exercise = entry.exercise {
-                ReplacementView(exercise: exercise) { Store.replace(entry, with: $0, in: context) }
+                ReplacementView(exercise: exercise) {
+                    undone = nil
+                    Store.replace(entry, with: $0, in: context)
+                }
             }
         }
         // La séance reste affichée après la fermeture de la feuille de repos.
@@ -147,6 +184,96 @@ struct SessionView: View {
             }
         }
         .saveErrorAlert()
+    }
+
+    private var historyBar: some View {
+        HStack {
+            Label {
+                Text(session.startedAt, style: .timer).monospacedDigit()
+            } icon: {
+                Image(systemName: "stopwatch")
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+            .accessibilityElement(children: .combine)
+            Spacer()
+            if let undone, undone.set.modelContext != nil, undone.set.completedAt == nil,
+               undone.set.sessionExercise?.exercise === undone.exercise {
+                Button("Rétablir", systemImage: "arrow.uturn.forward") { redo(undone) }
+                    .frame(minHeight: 44)
+            }
+            if let last = session.lastCompletedSet {
+                Button("Annuler la série", systemImage: "arrow.uturn.backward") { undo(last) }
+                    .frame(minHeight: 44)
+                    .disabled(transitioning)
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private func validationBar(_ set: SetEntry, in entry: SessionExercise) -> some View {
+        Group {
+            if quickEntry || set.difficulty != nil {
+                PrimaryButton(title: "Série terminée") { toggle(set, in: entry) }
+                    .disabled(transitioning)
+            } else {
+                Label("Choisis la difficulté pour valider la série", systemImage: "hand.tap")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background(Theme.card, in: .rect(cornerRadius: 16))
+            }
+        }
+        .padding(.horizontal).padding(.top, 8)
+        // Fond opaque : le contenu défile dessous sans se mélanger au bouton.
+        .background(Theme.background)
+    }
+
+    private func organize() {
+        // Des séries peuvent y être supprimées : rien à rétablir ensuite.
+        undone = nil
+        organizing = true
+    }
+
+    private func upNext(after current: SetEntry) -> String? {
+        let remaining = session.rounds.joined().filter { $0.completedAt == nil && $0 !== current }
+        guard let next = remaining.first, let entry = next.sessionExercise else { return "Dernière série de la séance" }
+        return "Ensuite · \(entry.exercise?.name ?? "") · Série \(next.position + 1)"
+    }
+
+    private func undo(_ set: SetEntry) {
+        guard let date = set.completedAt else { return }
+        // Seul le repos lancé par cette série est arrêté. Après réouverture, c'est la dernière validée.
+        let ownsRest = restSet.map { $0 === set } ?? (session.lastCompletedSet === set)
+        let left = ownsRest ? rest.timer?.remaining(at: .now) : nil
+        set.completedAt = nil
+        guard context.saveReporting() else {
+            set.completedAt = date
+            return
+        }
+        undone = Undone(set: set, exercise: set.sessionExercise?.exercise, date: date, restLeft: left)
+        if ownsRest { Task { await rest.stop() } }
+    }
+
+    private func redo(_ last: Undone) {
+        last.set.completedAt = last.date
+        guard context.saveReporting() else {
+            last.set.completedAt = nil
+            return
+        }
+        undone = nil
+        if let left = last.restLeft, left >= 1, rest.timer == nil {
+            startRest(after: last.set, duration: Int(left.rounded(.up)))
+        }
+    }
+
+    private func startRest(after set: SetEntry, duration: Int) {
+        restSet = set
+        transitioning = true
+        Task {
+            await rest.start(duration: duration, exerciseName: set.sessionExercise?.exercise?.name ?? "")
+            transitioning = false
+            showRest = rest.timer != nil
+        }
     }
 
     private var restBar: some View {
@@ -180,6 +307,35 @@ struct SessionView: View {
             HStack {
                 Text(entry.exercise?.name ?? "").font(.headline)
                 Spacer()
+                Menu {
+                    Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = entry.exercise }
+                    Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
+                    if entry.sets.contains(where: { $0.completedAt == nil }) {
+                        Button("Retirer une série", systemImage: "minus") {
+                            undone = nil
+                            Store.removeLastSet(of: entry, in: context)
+                        }
+                    }
+                    let movable = entry.ordered.filter { $0.completedAt == nil && Store.previousPending(of: $0) != nil }
+                    if !movable.isEmpty {
+                        Menu("Changer l’ordre des séries", systemImage: "arrow.up.arrow.down") {
+                            ForEach(movable) { set in
+                                Button("Avancer la série \(set.position + 1) · "
+                                       + (set.weight.map { "\(formatWeight($0)) kg × " } ?? "") + "\(set.reps) reps") {
+                                    Store.advanceSet(set, in: context)
+                                }
+                            }
+                        }
+                    }
+                    if Store.canPostpone(entry) {
+                        Button("Reporter en fin de séance", systemImage: "arrow.down.to.line") {
+                            Store.postpone(entry, in: context)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Modifier \(entry.exercise?.name ?? "l’exercice")")
                 if Coach.isAvailable, entry.exercise?.muscles.isEmpty == false,
                    entry.sets.contains(where: { $0.completedAt == nil }) {
                     Button("Remplacer (machine prise)", systemImage: "arrow.triangle.2.circlepath") { replacing = entry }
@@ -219,6 +375,9 @@ struct SessionView: View {
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(Theme.secondary)
+            if let settings = entry.exercise?.settingsSummary, !settings.isEmpty {
+                Text(settings).font(.caption.weight(.semibold))
+            }
             ForEach(entry.ordered) { set in
                 SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, typing: $typing,
                        changeWeight: { changeWeight(of: set, in: entry, to: $0) },
@@ -247,12 +406,11 @@ struct SessionView: View {
         guard !transitioning else { return }
         typing = false
         if set.completedAt != nil {
-            set.completedAt = nil
-            set.difficulty = nil
-            set.muscleFailure = nil
-            context.saveReporting()
+            // Le ressenti est gardé : revalider la série ne demande pas de le ressaisir.
+            undo(set)
             return
         }
+        undone = nil
         if set.difficulty != nil && set.muscleFailure == nil { set.muscleFailure = false }
         set.completedAt = .now
         guard context.saveReporting() else {
@@ -265,16 +423,21 @@ struct SessionView: View {
             return
         }
         guard entry.restSeconds > 0, session.needsRest(after: set) else { return }
-        transitioning = true
-        Task {
-            await rest.start(duration: entry.restSeconds, exerciseName: entry.exercise?.name ?? "")
-            transitioning = false
-            showRest = rest.timer != nil
-        }
+        startRest(after: set, duration: entry.restSeconds)
     }
 }
 
+private struct Undone {
+    let set: SetEntry
+    /// Un remplacement réutilise la série : on ne la rétablit pas sous un autre exercice.
+    let exercise: Exercise?
+    let date: Date
+    /// Repos arrêté par l'annulation, à relancer au rétablissement.
+    let restLeft: TimeInterval?
+}
+
 private struct SetRow: View {
+    @Environment(\.modelContext) private var context
     let set: SetEntry
     let increment: Double
     var typing: FocusState<Bool>.Binding
@@ -297,9 +460,15 @@ private struct SetRow: View {
                 step("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
             }
             controls {
-                step("minus", "Une rep de moins") { set.reps = max(0, set.reps - 1) }
+                step("minus", "Une rep de moins") {
+                    set.reps = max(0, set.reps - 1)
+                    context.saveReporting()
+                }
                 Text("\(set.reps)").font(.headline.monospacedDigit()).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
-                step("plus", "Une rep de plus") { set.reps += 1 }
+                step("plus", "Une rep de plus") {
+                    set.reps += 1
+                    context.saveReporting()
+                }
             }
             .frame(width: 118)
             Button(action: toggle) {
@@ -311,6 +480,8 @@ private struct SetRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(done ? "Série \(set.position + 1) faite" : "Valider la série \(set.position + 1)")
         }
+        // Au-delà, les deux compteurs ne tiennent plus sur une ligne.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func controls<Content: View>(@ViewBuilder content: () -> Content) -> some View {

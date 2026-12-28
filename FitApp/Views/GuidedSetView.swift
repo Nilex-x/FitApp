@@ -6,10 +6,14 @@ struct GuidedSetView: View {
     let entry: SessionExercise
     let set: SetEntry
     let previous: PerformedSet?
+    /// Exercice ou série qui suit celle-ci.
+    let upNext: String?
+    /// Saisie rapide : la difficulté est repliée et facultative.
+    let quick: Bool
     let changeWeight: @MainActor (Double?) -> Void
-    let complete: () -> Void
     @Environment(\.modelContext) private var context
     @State private var counting = false
+    @State private var editingSettings = false
     var editing: FocusState<Bool>.Binding
 
     var body: some View {
@@ -55,21 +59,61 @@ struct GuidedSetView: View {
                 .font(.headline).frame(maxWidth: .infinity, minHeight: 46)
                 .background(Theme.accent.opacity(0.1), in: .rect(cornerRadius: 14))
             }.card()
-            EffortEditor(set: set).card()
-            if set.difficulty == nil {
-                Label("Choisis la difficulté pour valider la série", systemImage: "hand.tap")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Theme.card, in: .rect(cornerRadius: 16))
-            } else {
-                PrimaryButton(title: "Série terminée") {
-                    editing.wrappedValue = false
-                    complete()
+            if quick {
+                DisclosureGroup(set.effortDescription.isEmpty ? "Noter la difficulté (facultatif)" : set.effortDescription) {
+                    EffortEditor(set: set)
                 }
+                .card()
+            } else {
+                EffortEditor(set: set).card()
+            }
+            if let upNext {
+                Text(upNext).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            if let exercise = entry.exercise {
+                illustration(of: exercise)
             }
         }
         .padding()
+        .sheet(isPresented: $editingSettings) {
+            if let exercise = entry.exercise { ExerciseSettingsView(exercise: exercise) }
+        }
+    }
 
+    @ViewBuilder
+    private func illustration(of exercise: Exercise) -> some View {
+        let catalog = Catalog.entry(forKey: exercise.key)
+        let steps = Catalog.french[exercise.key]?.steps ?? catalog?.instructions ?? []
+        VStack(alignment: .leading, spacing: 10) {
+            if let catalog, catalog.images > 0 {
+                HStack(spacing: 8) {
+                    ForEach(0..<min(2, catalog.images), id: \.self) { index in
+                        CatalogImage(url: catalog.imageURL(index), maxPixel: 600) { ProgressView() }
+                            .frame(maxWidth: .infinity, maxHeight: 120)
+                            .clipShape(.rect(cornerRadius: 12))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            if !exercise.settingsSummary.isEmpty {
+                Text(exercise.settingsSummary).font(.subheadline.weight(.semibold))
+            }
+            if let note = exercise.note {
+                Text(note).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = true }
+                .frame(minHeight: 44)
+            if !steps.isEmpty {
+                DisclosureGroup("Consignes") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                            Text("\(index + 1). \(step)").frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+            }
+        }
+        .card()
     }
 
     private func update(_ count: Int) {
