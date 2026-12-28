@@ -52,7 +52,8 @@ extension Store {
 
     static func addSet(to entry: SessionExercise, in context: ModelContext) {
         let last = entry.ordered.last
-        let set = SetEntry(position: (last?.position ?? -1) + 1, weight: last?.weight,
+        // Les échauffements ont des rangs négatifs : une série de travail ne part jamais d'eux.
+        let set = SetEntry(position: (entry.workSets.last?.position ?? -1) + 1, weight: last?.weight,
                            reps: last?.reps ?? entry.repMin)
         context.insert(set)
         set.sessionExercise = entry

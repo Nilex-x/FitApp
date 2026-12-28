@@ -122,7 +122,8 @@ struct Backup: Codable {
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
             guard positions.contains(entry.position),
-                  entry.sets.allSatisfy({ setPositions.contains($0.position) && (0...10_000).contains($0.reps)
+                  entry.sets.allSatisfy({ setPositions.contains($0.position) && ($0.position >= 0 || $0.isWarmup == true)
+                      && (0...10_000).contains($0.reps)
                       && ($0.rir.map { (0...10).contains($0) } ?? true)
                       && ($0.difficulty.map { SetEffort(rawValue: $0) != nil } ?? true) })
             else { throw Failure.invalid("série hors limites") }

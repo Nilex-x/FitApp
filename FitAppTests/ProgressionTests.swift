@@ -66,6 +66,19 @@ import Testing
         #expect(entry.ordered.map(\.weight) == [30, 65, 65, 65])
     }
 
+    @Test func serieAjouteeApresUnEchauffementSeulPuisRemplacement() throws {
+        let session = Store.startSession(from: try push(), deload: false, in: context)
+        let entry = session.ordered[0]
+        Store.addWarmup(to: entry, in: context)
+        Store.addWarmup(to: entry, in: context)
+        entry.ordered[0].completedAt = .now
+        Store.removeRemaining(of: entry, in: context)
+        Store.addSet(to: entry, in: context)
+        #expect(entry.workSets.map(\.position) == [0])
+        Store.replace(entry, with: try #require(session.ordered[1].exercise), in: context)
+        #expect(session.ordered[1].workSets.map(\.position) == [0])
+    }
+
     @Test func changerLaFourchetteNeRejugePasLePasse() throws {
         try done(reps: 10, at: 1000)
         let item = try push().ordered[0]
