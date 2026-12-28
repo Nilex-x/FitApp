@@ -4,11 +4,13 @@ import SwiftData
 
 @MainActor
 enum Store {
-    static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
+    /// `url` sert aux tests qui écrivent sur disque.
+    static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: SchemaV1.self),
+            for: Schema(versionedSchema: SchemaV2.self),
             migrationPlan: MigrationPlan.self,
-            configurations: ModelConfiguration(isStoredInMemoryOnly: inMemory)
+            configurations: url.map { ModelConfiguration(url: $0) }
+                ?? ModelConfiguration(isStoredInMemoryOnly: inMemory)
         )
     }
 
@@ -36,12 +38,18 @@ enum Store {
         try context.save()
     }
 
-    /// Dernières séries validées pour un exercice, hors décharge.
-    static func lastPerformance(of exercise: Exercise) -> [PerformedSet] {
-        exercise.sessionUses
+    /// Dernière fois qu'un exercice a été fait, hors décharge.
+    struct Performance: Equatable {
+        var sets: [PerformedSet] = []
+        /// Séries prévues ce jour-là ; nil si inconnu.
+        var plannedSets: Int?
+    }
+
+    static func lastPerformance(of exercise: Exercise) -> Performance {
+        let last = exercise.sessionUses
             .filter { $0.session?.endedAt != nil && $0.session?.isDeload == false && !$0.done.isEmpty }
-            .max { $0.session!.startedAt < $1.session!.startedAt }?
-            .done ?? []
+            .max { $0.session!.startedAt < $1.session!.startedAt }
+        return Performance(sets: last?.done ?? [], plannedSets: last?.plannedSets)
     }
 
     static func startSession(
@@ -59,8 +67,9 @@ enum Store {
             entry.exercise = exercise
             entry.session = session
             let count = deload ? Deload.sets(for: item.sets) : item.sets
+            entry.plannedSets = count
             let values = Progression.prefill(
-                previous: lastPerformance(of: exercise), count: count, repMin: item.repMin
+                previous: lastPerformance(of: exercise).sets, count: count, repMin: item.repMin
             )
             for (index, value) in values.enumerated() {
                 let set = SetEntry(position: index, weight: value.weight, reps: value.reps)
@@ -68,32 +77,37 @@ enum Store {
                 set.sessionExercise = entry
             }
         }
-        try? context.save()
+        context.saveReporting()
         return session
     }
 
-    /// Conseil pour la prochaine fois, d'après les dernières séries validées.
-    static func advice(for entry: SessionExercise, performed: [PerformedSet], plannedSets: Int) -> LoadAdvice {
+    /// Conseil pour la prochaine fois. Une performance passée est jugée sur les séries
+    /// prévues ce jour-là, même si le programme a changé depuis.
+    static func advice(for entry: SessionExercise, performed: Performance) -> LoadAdvice {
         Progression.advice(
-            sets: performed, plannedSets: plannedSets, repMax: entry.repMax,
-            repMin: entry.repMin, increment: entry.exercise?.increment ?? 2.5
+            sets: performed.sets, plannedSets: performed.plannedSets ?? entry.plannedSets ?? entry.sets.count,
+            repMax: entry.repMax, repMin: entry.repMin, increment: entry.exercise?.increment ?? 2.5
         )
     }
 
     /// Retire les séries non faites. Une séance sans aucune série est supprimée.
-    /// Renvoie false dans ce cas.
+    /// Renvoie false dans ce cas. Si l'enregistrement échoue, lève l'erreur :
+    /// on peut rappeler la fonction pour réessayer.
     @discardableResult
-    static func finish(_ session: WorkoutSession, in context: ModelContext, now: Date = .now) -> Bool {
+    static func finish(
+        _ session: WorkoutSession, in context: ModelContext, now: Date = .now,
+        save: (ModelContext) throws -> Void = { try $0.save() }
+    ) throws -> Bool {
         if session.ordered.allSatisfy({ $0.done.isEmpty }) {
             context.delete(session)
-            try? context.save()
+            try save(context)
             return false
         }
         for entry in session.exercises {
             for set in entry.sets where set.completedAt == nil { context.delete(set) }
         }
         session.endedAt = now
-        try? context.save()
+        try save(context)
         return true
     }
 }

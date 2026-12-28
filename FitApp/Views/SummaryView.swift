@@ -6,6 +6,7 @@ struct SummaryView: View {
     let session: WorkoutSession
     let close: () -> Void
     @Environment(\.modelContext) private var context
+    @State private var saveError: String?
 
     var body: some View {
         let entries = session.ordered.filter { !$0.done.isEmpty }
@@ -41,22 +42,43 @@ struct SummaryView: View {
                     .card()
                 }
                 PrimaryButton(title: entries.isEmpty ? "Fermer" : "Enregistrer") {
-                    close()
-                    let start = session.startedAt, end = Date.now
-                    if Store.finish(session, in: context, now: end) {
-                        Task { await HealthService.saveWorkout(start: start, end: end) }
-                    }
+                    if entries.isEmpty { discard() } else { record() }
                 }
             }
             .padding()
         }
         .screenBackground()
         .navigationTitle("Bilan")
+        .alert("La séance n'est pas enregistrée",
+               isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("Réessayer") { Task { record() } }
+            Button("Plus tard", role: .cancel) {}
+        } message: {
+            Text("Tes séries sont toujours là. \(saveError ?? "")")
+        }
+    }
+
+    /// L'écran ne se ferme et Santé n'est écrit qu'une fois la séance enregistrée.
+    private func record() {
+        let start = session.startedAt, end = Date.now
+        do {
+            let kept = try Store.finish(session, in: context, now: end)
+            close()
+            if kept { Task { await HealthService.saveWorkout(start: start, end: end) } }
+        } catch {
+            saveError = error.localizedDescription
+        }
+    }
+
+    /// Séance vide : l'écran se ferme avant la suppression, pour ne plus afficher l'objet supprimé.
+    private func discard() {
+        close()
+        do { try Store.finish(session, in: context) } catch { SaveErrors.shared.message = error.localizedDescription }
     }
 
     private func advice(_ entry: SessionExercise) -> String {
         if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
         // Les séries non faites comptent dans le total prévu.
-        return Store.advice(for: entry, performed: entry.done, plannedSets: entry.sets.count).message
+        return Store.advice(for: entry, performed: .init(sets: entry.done, plannedSets: entry.plannedSets)).message
     }
 }

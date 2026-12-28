@@ -171,7 +171,7 @@ private struct WeightView: View {
                         } else {
                             Button("Supprimer la pesée", systemImage: "trash") {
                                 context.delete(point)
-                                try? context.save()
+                                context.saveReporting()
                             }
                             .labelStyle(.iconOnly)
                             .frame(width: 44, height: 44)
@@ -208,7 +208,7 @@ private struct WeightView: View {
     private func add() {
         guard valid, let kg else { return }
         context.insert(BodyWeight(date: date, kg: kg, source: "manual"))
-        try? context.save()
+        context.saveReporting()
         self.kg = nil
         date = .now
     }

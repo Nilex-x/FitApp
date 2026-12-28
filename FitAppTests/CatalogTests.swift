@@ -41,7 +41,7 @@ import Testing
         let now = Date(timeIntervalSince1970: 10_000_000)
         let session = Store.startSession(from: push, deload: false, in: context, now: now)
         for set in session.ordered[0].sets { set.completedAt = now }
-        Store.finish(session, in: context, now: now)
+        try Store.finish(session, in: context, now: now)
 
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let week = DateInterval(start: now - 3600, duration: 7 * 86_400)

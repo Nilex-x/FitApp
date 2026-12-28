@@ -20,6 +20,7 @@ struct RootView: View {
                 Tab("Coach", systemImage: "sparkles") { CoachView() }
             }
         }
+        .saveErrorAlert()
         .fullScreenCover(item: $presented) { SessionView(session: $0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await RestController.shared.clearIfFinished() } }

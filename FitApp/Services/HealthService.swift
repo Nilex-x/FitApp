@@ -89,6 +89,6 @@ enum HealthService {
             context.insert(BodyWeight(date: sample.date, kg: sample.kg, source: "health"))
             known.append(sample.date)
         }
-        try? context.save()
+        context.saveReporting()
     }
 }

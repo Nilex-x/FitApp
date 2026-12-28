@@ -27,7 +27,8 @@ struct TodayView: View {
         let today = templates.first { $0.weekdays.contains(weekday) }
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
+                // Paresseux : seules les lignes du carnet visibles sont construites.
+                LazyVStack(spacing: 14) {
                     if let openSession {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Séance en cours : \(openSession.name)").font(.headline)
@@ -78,6 +79,11 @@ struct TodayView: View {
             .screenBackground()
             .navigationTitle("Aujourd'hui")
             .toolbar {
+                NavigationLink {
+                    BackupView()
+                } label: {
+                    Label("Sauvegarde", systemImage: "externaldrive")
+                }
                 NavigationLink {
                     HealthView()
                 } label: {

@@ -95,7 +95,7 @@ extension Store {
         context.insert(item)
         item.exercise = exercise
         item.template = template
-        try? context.save()
+        context.saveReporting()
     }
 
     /// Séances terminées d'un exercice avec au moins une série faite, de la plus ancienne à la plus récente.

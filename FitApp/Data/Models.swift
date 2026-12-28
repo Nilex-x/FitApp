@@ -2,10 +2,10 @@ import FitCore
 import Foundation
 import SwiftData
 
-// Versionné dès la V1 : tout changement de modèle ajoutera un SchemaV2 et une étape
-// de migration, pour qu'une réinstallation conserve les données.
-enum SchemaV1: VersionedSchema {
-    static let versionIdentifier = Schema.Version(1, 0, 0)
+// Tout changement de modèle ajoute un schéma et une étape de migration,
+// pour qu'une réinstallation conserve les données.
+enum SchemaV2: VersionedSchema {
+    static let versionIdentifier = Schema.Version(2, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
@@ -85,6 +85,8 @@ enum SchemaV1: VersionedSchema {
         var repMin: Int
         var repMax: Int
         var restSeconds: Int
+        /// Séries prévues ce jour-là. Nil pour les séances d'avant la V2.
+        var plannedSets: Int?
         var exercise: Exercise?
         var session: WorkoutSession?
         @Relationship(deleteRule: .cascade, inverse: \SetEntry.sessionExercise)
@@ -117,6 +119,8 @@ enum SchemaV1: VersionedSchema {
         var date: Date
         var kg: Double
         var source: String
+        /// Identifiant de l'échantillon Apple Santé, pour suivre ses suppressions.
+        var healthUUID: UUID?
 
         init(date: Date, kg: Double, source: String) {
             self.date = date
@@ -126,16 +130,16 @@ enum SchemaV1: VersionedSchema {
     }
 }
 
-typealias Exercise = SchemaV1.Exercise
-typealias WorkoutTemplate = SchemaV1.WorkoutTemplate
-typealias TemplateExercise = SchemaV1.TemplateExercise
-typealias WorkoutSession = SchemaV1.WorkoutSession
-typealias SessionExercise = SchemaV1.SessionExercise
-typealias SetEntry = SchemaV1.SetEntry
-typealias BodyWeight = SchemaV1.BodyWeight
+typealias Exercise = SchemaV2.Exercise
+typealias WorkoutTemplate = SchemaV2.WorkoutTemplate
+typealias TemplateExercise = SchemaV2.TemplateExercise
+typealias WorkoutSession = SchemaV2.WorkoutSession
+typealias SessionExercise = SchemaV2.SessionExercise
+typealias SetEntry = SchemaV2.SetEntry
+typealias BodyWeight = SchemaV2.BodyWeight
 
 enum MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV2.self] }
     static var stages: [MigrationStage] { [] }
 }
 

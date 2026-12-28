@@ -34,7 +34,7 @@ struct SessionDetailView: View {
             Button("Supprimer", role: .destructive) {
                 dismiss()
                 context.delete(session)
-                try? context.save()
+                context.saveReporting()
             }
         }
     }

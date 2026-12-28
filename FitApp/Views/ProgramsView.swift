@@ -41,7 +41,7 @@ struct ProgramsView: View {
                         position: (templates.map(\.position).max() ?? -1) + 1
                     )
                     context.insert(template)
-                    try? context.save()
+                    context.saveReporting()
                     path.append(template)
                 }
             }
@@ -51,7 +51,7 @@ struct ProgramsView: View {
                 Button("Supprimer", role: .destructive) {
                     if let toDelete { context.delete(toDelete) }
                     toDelete = nil
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         }
@@ -131,7 +131,7 @@ struct TemplateEditorView: View {
             item.position = index
             item.supersetGroup = groups[index]
         }
-        try? context.save()
+        context.saveReporting()
     }
 }
 

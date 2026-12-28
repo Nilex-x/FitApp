@@ -54,7 +54,7 @@ struct SessionView: View {
                     Task { await rest.stop() }
                     dismiss()
                     context.delete(session)
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
             .navigationDestination(isPresented: $showSummary) {
@@ -68,6 +68,7 @@ struct SessionView: View {
             }
         }
         .sensoryFeedback(.success, trigger: validations)
+        .saveErrorAlert()
     }
 
     private var restBar: some View {
@@ -92,8 +93,8 @@ struct SessionView: View {
     }
 
     private func exerciseCard(_ entry: SessionExercise) -> some View {
-        let previous = entry.exercise.map(Store.lastPerformance) ?? []
-        let advice = Store.advice(for: entry, performed: previous, plannedSets: entry.sets.count)
+        let previous = entry.exercise.map(Store.lastPerformance) ?? .init()
+        let advice = Store.advice(for: entry, performed: previous)
         return VStack(alignment: .leading, spacing: 8) {
             if entry.supersetGroup != nil {
                 Text("SUPERSET").font(.caption.bold()).foregroundStyle(Theme.accent)
@@ -111,14 +112,14 @@ struct SessionView: View {
             Text("\(entry.repMin)-\(entry.repMax) reps · repos \(formatDuration(Double(entry.restSeconds))) · RIR 1-3"
                  + (entry.exercise?.equipment == "Haltères" ? " · kg par haltère" : ""))
                 .font(.caption).foregroundStyle(Theme.secondary)
-            if !previous.isEmpty, !session.isDeload {
+            if !previous.sets.isEmpty, !session.isDeload {
                 if case .increase(let weight, let reps) = advice {
                     Button {
                         for set in entry.sets where set.completedAt == nil {
                             set.weight = weight
                             set.reps = reps
                         }
-                        try? context.save()
+                        context.saveReporting()
                     } label: {
                         Label("\(advice.message). Appliquer", systemImage: "arrow.up.circle.fill")
                             .font(.subheadline)
@@ -142,18 +143,18 @@ struct SessionView: View {
             other.weight = weight
         }
         set.weight = weight
-        try? context.save()
+        context.saveReporting()
     }
 
     private func toggle(_ set: SetEntry, in entry: SessionExercise) {
         typing = false
         if set.completedAt != nil {
             set.completedAt = nil
-            try? context.save()
+            context.saveReporting()
             return
         }
         set.completedAt = .now
-        try? context.save()
+        context.saveReporting()
         validations += 1
         let entries = session.ordered
         guard let index = entries.firstIndex(where: { $0 === entry }),
