@@ -53,4 +53,19 @@ import Testing
         let impossible = SessionFit.fit(plan, minutes: 1)
         #expect(!impossible.reached && impossible.items[0].sets == 4)
     }
+
+    @Test func unSupersetAnnuleNEstPasAnnonce() {
+        let items: [SessionFit.Item] = [
+            .init(id: 0, name: "Couché", muscles: ["Pectoraux"], sets: 4, rest: 180, isolation: false),
+            .init(id: 1, name: "Curl", muscles: ["Biceps"], sets: 4, rest: 90, isolation: true),
+            .init(id: 2, name: "Écarté", muscles: ["Pectoraux"], sets: 4, rest: 90, isolation: true)]
+        let result = SessionFit.fit(items, minutes: 1)
+        #expect(result.removed == [2])
+        #expect(!result.changes.contains { $0.text.contains("en superset") })
+    }
+
+    @Test func laRegleCompteLesSeancesVraimentComparees() {
+        let facts = CoachFacts.progress(exercise: "Couché", history: (0..<4).map { session(Double($0), 60) })
+        #expect(facts[0].rule.contains("de la séance précédente"))
+    }
 }

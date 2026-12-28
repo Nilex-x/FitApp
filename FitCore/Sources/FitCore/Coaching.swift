@@ -65,10 +65,11 @@ public enum CoachFacts {
                 }
                 let measure = weighted ? "1RM estimé" : "Meilleures répétitions"
                 let unit = weighted ? " kg" : ""
+                let compared = before.count == 1 ? "de la séance précédente" : "des \(before.count) précédentes"
                 facts.append(Fact(
                     id: "progress.trend",
                     text: "\(verdict) sur \(exercise). \(measure) : \(number(new))\(unit), contre \(number(old))\(unit) avant.",
-                    rule: "Meilleur des 3 dernières séances comparé au meilleur des 3 précédentes. 1RM estimé = charge × (1 + reps / 30). Décharges, échauffements, dropsets et rest-pause exclus.",
+                    rule: "Meilleur des 3 dernières séances comparé au meilleur \(compared). 1RM estimé = charge × (1 + reps / 30). Décharges, échauffements, dropsets et rest-pause exclus.",
                     sources: (before + recent).map(source)))
             }
         } else {
@@ -228,6 +229,7 @@ public enum SessionFit {
         var long: Bool { duration(result) > target }
 
         // 1. Enchaîner deux exercices d'isolation voisins.
+        var paired: [(Item, Item)] = []
         if supersets {
             var group = (items.compactMap(\.group).max() ?? 0) + 1
             var i = 0
@@ -236,7 +238,7 @@ public enum SessionFit {
                 if a.isolation, b.isolation, a.group == nil, b.group == nil, a.id != first {
                     result[i].group = group
                     result[i + 1].group = group
-                    changes.append(Change(id: a.id, text: "\(a.name) et \(b.name) en superset"))
+                    paired.append((a, b))
                     group += 1
                     i += 2
                 } else {
@@ -275,6 +277,9 @@ public enum SessionFit {
         // Un superset dont un seul membre reste n'en est plus un.
         let groups = Superset.normalize(result.map(\.group))
         for index in result.indices { result[index].group = groups[index] }
+        // Annoncé à la fin : l'étape 2 a pu retirer l'un des deux.
+        changes.insert(contentsOf: paired.filter { a, b in !removed.contains(a.id) && !removed.contains(b.id) }
+            .map { a, b in Change(id: a.id, text: "\(a.name) et \(b.name) en superset") }, at: 0)
         return Plan(items: result, removed: removed, changes: changes,
                     before: duration(items), after: duration(result), reached: !long)
     }

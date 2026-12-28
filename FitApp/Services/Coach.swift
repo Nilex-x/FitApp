@@ -103,6 +103,8 @@ extension Store {
         let previous = lastPerformance(of: exercise).sets
         let values = Progression.prefill(previous: previous, count: (entry.sets.map(\.position).max() ?? 0) + 1,
                                          repMin: entry.repMin)
+        // Comme au démarrage : la série ajoutée part de la dernière série prévue.
+        let lastPlanned = entry.sets.filter { $0.setKind.countsForProgression }.map(\.position).max()
         let target: SessionExercise
         if remaining.count == entry.sets.count {
             target = entry
@@ -119,11 +121,17 @@ extension Store {
         target.exercise = exercise
         target.adviceDismissed = false
         for set in remaining {
+            let extra = !set.setKind.countsForProgression
+            let value = values[extra ? min(set.position, lastPlanned ?? set.position) : set.position]
             // La charge d'échauffement de l'ancien exercice ne vaut pas pour le nouveau.
-            set.weight = set.isWarmup ? nil : values[set.position].weight.map {
+            var weight = set.isWarmup ? nil : value.weight.map {
                 CycleWeek(load: target.cycleLoad).apply(to: $0, step: exercise.increment)
             }
-            if !set.isWarmup { set.reps = values[set.position].reps }
+            if set.setKind == .dropset {
+                weight = weight.map { CycleWeek(load: -20).apply(to: $0, step: exercise.increment) }
+            }
+            set.weight = weight
+            if !set.isWarmup { set.reps = value.reps }
             set.sessionExercise = target
         }
         context.saveReporting()
