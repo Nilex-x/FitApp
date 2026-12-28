@@ -9,7 +9,13 @@ import UserNotifications
 final class RestController {
     static let shared = RestController(defaults: .standard, notify: scheduleNotification, activity: updateActivity)
 
-    private(set) var completions = 0
+    private(set) var lastCompletion: Date?
+    static let feedbackWindow: TimeInterval = 3
+
+    static func shouldSignal(end: Date, now: Date) -> Bool {
+        (0..<feedbackWindow).contains(now.timeIntervalSince(end))
+    }
+
     private let defaults: UserDefaults
     private let notify: @MainActor (RestActivityAttributes.ContentState?) -> Void
     private let activity: @MainActor (RestActivityAttributes.ContentState?) async -> Void
@@ -61,7 +67,10 @@ final class RestController {
         guard let timer, timer.isFinished(at: now) else { return }
         state = nil
         defaults.removeObject(forKey: Self.key)
-        completions += 1
+        // Même après une longue suspension, libérer la série suivante sans rejouer l’alerte.
+        if Self.shouldSignal(end: timer.endDate, now: now) {
+            lastCompletion = timer.endDate
+        }
         await activity(nil)
     }
 
@@ -79,19 +88,24 @@ final class RestController {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
         center.removeDeliveredNotifications(withIdentifiers: [Self.notificationID])
-        guard let state, !state.timer.isPaused else { return }
-        let remaining = state.timer.remaining(at: .now)
+        if let request = notificationRequest(for: state) { center.add(request) }
+    }
+
+    static func notificationRequest(for state: RestActivityAttributes.ContentState?,
+                                    now: Date = .now) -> UNNotificationRequest? {
+        guard let state, !state.timer.isPaused else { return nil }
+        let remaining = state.timer.remaining(at: now)
         // Une réduction à zéro doit aussi déclencher le signal de fin.
         let content = UNMutableNotificationContent()
         content.title = "Repos terminé"
         content.body = state.exerciseName
         content.sound = .default
         content.interruptionLevel = .active
-        center.add(UNNotificationRequest(
+        return UNNotificationRequest(
             identifier: Self.notificationID,
             content: content,
             trigger: remaining > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false) : nil
-        ))
+        )
     }
 
     private nonisolated static func updateActivity(_ state: RestActivityAttributes.ContentState?) async {

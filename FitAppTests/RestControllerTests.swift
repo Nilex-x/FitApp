@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UserNotifications
 @testable import FitApp
 
 @MainActor @Suite struct RestControllerTests {
@@ -14,10 +15,10 @@ import Testing
         await rest.start(duration: 60, exerciseName: "Squat")
         let end = try #require(rest.timer?.endDate)
         await rest.clearIfFinished(now: end.addingTimeInterval(-1))
-        #expect(rest.completions == 0)
+        #expect(rest.lastCompletion == nil)
         await rest.clearIfFinished(now: end)
         await rest.clearIfFinished(now: end.addingTimeInterval(1))
-        #expect(rest.completions == 1)
+        #expect(rest.lastCompletion == end)
         #expect(rest.timer == nil)
         #expect(notifications == [true])
         #expect(activities == [true, false])
@@ -41,6 +42,48 @@ import Testing
         #expect(rest.timer?.isPaused == true)
         await rest.stop()
         #expect(cancelled)
-        #expect(rest.completions == 0)
+        #expect(rest.lastCompletion == nil)
+    }
+
+    @Test(arguments: [2.9, 3.0, 300.0])
+    func repriseApresExpiration(retard: TimeInterval) async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var notifications = 0
+        var closures = 0
+        let rest = RestController(defaults: defaults, notify: { _ in notifications += 1 },
+                                  activity: { if $0 == nil { closures += 1 } })
+        await rest.start(duration: 60, exerciseName: "Squat")
+        let end = try #require(rest.timer?.endDate)
+        await rest.clearIfFinished(now: end.addingTimeInterval(retard))
+        #expect(rest.lastCompletion == (retard < 3 ? end : nil))
+        #expect(rest.timer == nil)
+        #expect(closures == 1)
+        #expect(notifications == 1)
+        #expect(!RestController.shouldSignal(end: end, now: end.addingTimeInterval(300)))
+    }
+
+    @Test func reductionAZeroDeclencheUneSeuleFin() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var requests: [UNNotificationRequest?] = []
+        var closures = 0
+        let rest = RestController(defaults: defaults, notify: {
+            requests.append(RestController.notificationRequest(for: $0))
+        }, activity: { if $0 == nil { closures += 1 } })
+        await rest.start(duration: 10, exerciseName: "Squat")
+        await rest.adjust(by: -15)
+        let end = try #require(rest.timer?.endDate)
+        await rest.clearIfFinished(now: end)
+        await rest.clearIfFinished(now: end.addingTimeInterval(1))
+        try #require(requests.count == 2)
+        #expect(requests[0]?.trigger is UNTimeIntervalNotificationTrigger)
+        let immediate = try #require(requests[1])
+        #expect(immediate.trigger == nil)
+        #expect(immediate.content.sound != nil)
+        #expect(rest.lastCompletion == end)
+        #expect(closures == 1)
     }
 }
