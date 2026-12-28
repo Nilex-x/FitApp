@@ -1,0 +1,126 @@
+import Foundation
+import SwiftData
+
+// Figé : ce schéma est celui des bases déjà installées. Ne plus le modifier,
+// iOS s'en sert pour reconnaître l'ancienne base avant de la migrer.
+enum SchemaV1: VersionedSchema {
+    static let versionIdentifier = Schema.Version(1, 0, 0)
+    static var models: [any PersistentModel.Type] {
+        [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
+         WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
+    }
+
+    @Model final class Exercise {
+        @Attribute(.unique) var key: String
+        var name: String
+        var muscles: [String]
+        var equipment: String
+        var increment: Double
+        @Relationship(inverse: \TemplateExercise.exercise) var templateUses: [TemplateExercise] = []
+        @Relationship(inverse: \SessionExercise.exercise) var sessionUses: [SessionExercise] = []
+
+        init(key: String, name: String, muscles: [String], equipment: String, increment: Double) {
+            self.key = key
+            self.name = name
+            self.muscles = muscles
+            self.equipment = equipment
+            self.increment = increment
+        }
+    }
+
+    @Model final class WorkoutTemplate {
+        var name: String
+        var weekdays: [Int]
+        var position: Int
+        @Relationship(deleteRule: .cascade, inverse: \TemplateExercise.template)
+        var exercises: [TemplateExercise] = []
+
+        init(name: String, weekdays: [Int], position: Int) {
+            self.name = name
+            self.weekdays = weekdays
+            self.position = position
+        }
+    }
+
+    @Model final class TemplateExercise {
+        var position: Int
+        var sets: Int
+        var repMin: Int
+        var repMax: Int
+        var restSeconds: Int
+        var supersetGroup: Int?
+        var exercise: Exercise?
+        var template: WorkoutTemplate?
+
+        init(position: Int, sets: Int, repMin: Int, repMax: Int, restSeconds: Int, supersetGroup: Int? = nil) {
+            self.position = position
+            self.sets = sets
+            self.repMin = repMin
+            self.repMax = repMax
+            self.restSeconds = restSeconds
+            self.supersetGroup = supersetGroup
+        }
+    }
+
+    @Model final class WorkoutSession {
+        var startedAt: Date
+        var endedAt: Date?
+        var name: String
+        var feeling: String?
+        var isDeload: Bool
+        @Relationship(deleteRule: .cascade, inverse: \SessionExercise.session)
+        var exercises: [SessionExercise] = []
+
+        init(startedAt: Date, name: String, isDeload: Bool) {
+            self.startedAt = startedAt
+            self.name = name
+            self.isDeload = isDeload
+        }
+    }
+
+    @Model final class SessionExercise {
+        var position: Int
+        var supersetGroup: Int?
+        var repMin: Int
+        var repMax: Int
+        var restSeconds: Int
+        var exercise: Exercise?
+        var session: WorkoutSession?
+        @Relationship(deleteRule: .cascade, inverse: \SetEntry.sessionExercise)
+        var sets: [SetEntry] = []
+
+        init(position: Int, supersetGroup: Int?, repMin: Int, repMax: Int, restSeconds: Int) {
+            self.position = position
+            self.supersetGroup = supersetGroup
+            self.repMin = repMin
+            self.repMax = repMax
+            self.restSeconds = restSeconds
+        }
+    }
+
+    @Model final class SetEntry {
+        var position: Int
+        var weight: Double?
+        var reps: Int
+        var completedAt: Date?
+        var sessionExercise: SessionExercise?
+
+        init(position: Int, weight: Double?, reps: Int) {
+            self.position = position
+            self.weight = weight
+            self.reps = reps
+        }
+    }
+
+    @Model final class BodyWeight {
+        var date: Date
+        var kg: Double
+        var source: String
+
+        init(date: Date, kg: Double, source: String) {
+            self.date = date
+            self.kg = kg
+            self.source = source
+        }
+    }
+}

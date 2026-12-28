@@ -30,7 +30,6 @@ struct StatsView: View {
 }
 
 private struct VolumeView: View {
-    @Query private var sessions: [WorkoutSession]
     @State private var weeksAgo = 0
 
     private var week: DateInterval {
@@ -40,8 +39,6 @@ private struct VolumeView: View {
     }
 
     var body: some View {
-        let totals = Store.weeklyVolume(sessions, week: week)
-        let muscles = Volume.tracked + totals.keys.filter { !Volume.tracked.contains($0) }.sorted()
         ScrollView {
             VStack(spacing: 10) {
                 HStack {
@@ -59,11 +56,32 @@ private struct VolumeView: View {
                 .labelStyle(.iconOnly)
                 Text("Cible : 10 à 20 séries. Muscle secondaire : une demi-série.")
                     .font(.caption).foregroundStyle(Theme.secondary)
-                ForEach(muscles, id: \.self) { muscle in
-                    row(muscle, totals[muscle] ?? 0, tracked: Volume.tracked.contains(muscle))
-                }
+                WeekTotals(week: week)
             }
             .padding()
+        }
+    }
+}
+
+private struct WeekTotals: View {
+    let week: DateInterval
+    @Query private var sessions: [WorkoutSession]
+
+    init(week: DateInterval) {
+        self.week = week
+        _sessions = Query(filter: Store.sessions(in: week))
+    }
+
+    var body: some View {
+        let totals = Store.weeklyVolume(sessions, week: week)
+        let muscles = Volume.tracked + totals.keys.filter { !Volume.tracked.contains($0) }.sorted()
+        if sessions.isEmpty {
+            ContentUnavailableView("Aucune séance cette semaine", systemImage: "chart.bar",
+                description: Text("Les séries validées apparaîtront ici une fois ta séance enregistrée."))
+        } else {
+            ForEach(muscles, id: \.self) { muscle in
+                row(muscle, totals[muscle] ?? 0, tracked: Volume.tracked.contains(muscle))
+            }
         }
     }
 
@@ -87,17 +105,18 @@ private struct VolumeView: View {
 }
 
 private struct RecordsView: View {
+    @Environment(\.modelContext) private var context
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    /// Calculés à l'ouverture, pas à chaque rafraîchissement de l'écran.
+    @State private var records: [String: Records]?
 
     var body: some View {
-        let done = exercises.compactMap { exercise -> (Exercise, Records)? in
-            let history = Store.history(of: exercise)
-            return history.isEmpty ? nil : (exercise, Records(sessions: history.map(\.sets)))
-        }
+        let done = exercises.compactMap { exercise in records?[exercise.key].map { (exercise, $0) } }
         ScrollView {
-            VStack(spacing: 10) {
-                if done.isEmpty {
-                    Text("Termine une séance pour voir tes records.").card()
+            LazyVStack(spacing: 10) {
+                if records?.isEmpty == true {
+                    ContentUnavailableView("Aucun record", systemImage: "trophy",
+                        description: Text("Termine une séance pour voir tes records."))
                 }
                 ForEach(done, id: \.0.key) { exercise, records in
                     NavigationLink {
@@ -115,6 +134,9 @@ private struct RecordsView: View {
                 }
             }
             .padding()
+        }
+        .onAppear {
+            records = Store.histories(in: context).mapValues { Records(sessions: $0.map(\.sets)) }
         }
     }
 }
@@ -171,7 +193,7 @@ private struct WeightView: View {
                         } else {
                             Button("Supprimer la pesée", systemImage: "trash") {
                                 context.delete(point)
-                                try? context.save()
+                                context.saveReporting()
                             }
                             .labelStyle(.iconOnly)
                             .frame(width: 44, height: 44)
@@ -208,7 +230,7 @@ private struct WeightView: View {
     private func add() {
         guard valid, let kg else { return }
         context.insert(BodyWeight(date: date, kg: kg, source: "manual"))
-        try? context.save()
+        context.saveReporting()
         self.kg = nil
         date = .now
     }

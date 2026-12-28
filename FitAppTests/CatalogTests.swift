@@ -20,8 +20,16 @@ import Testing
             let entry = try #require(Catalog.entry(forKey: seed.key), "\(sheet.catalog) introuvable")
             #expect(!sheet.steps.isEmpty)
             #expect(entry.images > 0)
-            #expect(entry.image(0) != nil)
+            #expect(entry.imageURL(0) != nil)
         }
+    }
+
+    @Test func vignetteReduiteEtMiseEnCache() async throws {
+        let url = try #require(Catalog.byID["Face_Pull"]?.imageURL(0))
+        let image = try #require(await ImageCache.load(url, maxPixel: 180))
+        #expect(max(image.size.width, image.size.height) <= 180)
+        #expect(ImageCache.cached(url, maxPixel: 180) === image)
+        #expect(ImageCache.cached(url, maxPixel: 1200) == nil)
     }
 
     @Test func ajoutDepuisLaBibliothequeSansDoublon() throws {
@@ -41,7 +49,7 @@ import Testing
         let now = Date(timeIntervalSince1970: 10_000_000)
         let session = Store.startSession(from: push, deload: false, in: context, now: now)
         for set in session.ordered[0].sets { set.completedAt = now }
-        Store.finish(session, in: context, now: now)
+        try Store.finish(session, in: context, now: now)
 
         let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
         let week = DateInterval(start: now - 3600, duration: 7 * 86_400)
@@ -52,12 +60,51 @@ import Testing
 }
 
 @MainActor @Suite struct HealthImportTests {
+    let container: ModelContainer
+    var context: ModelContext { container.mainContext }
+
+    init() throws {
+        container = try Store.makeContainer(inMemory: true)
+    }
+
+    private func sample(_ day: Double, _ kg: Double) -> HealthService.WeightSample {
+        .init(id: UUID(), date: Date(timeIntervalSince1970: day * 86_400), kg: kg)
+    }
+
+    private func weights() throws -> [Double] {
+        try context.fetch(FetchDescriptor<BodyWeight>(sortBy: [SortDescriptor(\.date)])).map(\.kg)
+    }
+
     @Test func peseesImporteesUneSeuleFois() throws {
-        let container = try Store.makeContainer(inMemory: true)
-        let context = container.mainContext
-        let samples = [(date: Date(timeIntervalSince1970: 0), kg: 70.0), (date: Date(timeIntervalSince1970: 86_400), kg: 70.2)]
+        let samples = [sample(0, 70), sample(1, 70.2)]
         HealthService.merge(samples, into: context)
         HealthService.merge(samples, into: context)
-        #expect(try context.fetchCount(FetchDescriptor<BodyWeight>()) == 2)
+        #expect(try weights() == [70, 70.2])
+    }
+
+    @Test func correctionEtSuppressionDansSanteSuivies() throws {
+        let first = sample(0, 70), second = sample(1, 70.2)
+        HealthService.merge([first, second], into: context)
+        // Corrigée : ancienne supprimée, nouvelle ajoutée à la même date.
+        HealthService.merge([sample(0, 71)], deleted: [first.id], into: context)
+        #expect(try weights() == [71, 70.2])
+        HealthService.merge([], deleted: [second.id], into: context)
+        #expect(try weights() == [71])
+    }
+
+    @Test func anciennesPeseesRattacheesEtSaisiesManuellesGardees() throws {
+        context.insert(BodyWeight(date: Date(timeIntervalSince1970: 0), kg: 70, source: "health"))
+        context.insert(BodyWeight(date: Date(timeIntervalSince1970: 86_400), kg: 72, source: "manual"))
+        let old = sample(0, 70), manual = sample(1, 72.1)
+        HealthService.merge([old, manual], into: context)
+        #expect(try weights() == [70, 72])
+        HealthService.merge([], deleted: [old.id, manual.id], into: context)
+        #expect(try weights() == [72])
+    }
+
+    @Test func ancienneValeurCorrigeeDansSanteAvantLaMiseAJour() throws {
+        context.insert(BodyWeight(date: Date(timeIntervalSince1970: 0), kg: 70, source: "health"))
+        HealthService.merge([sample(0, 71)], into: context)
+        #expect(try weights() == [71])
     }
 }

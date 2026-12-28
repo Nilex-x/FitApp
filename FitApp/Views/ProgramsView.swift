@@ -19,11 +19,14 @@ struct ProgramsView: View {
                 ForEach(templates) { template in
                     NavigationLink(value: template) {
                         VStack(alignment: .leading) {
-                            Text(template.name).font(.headline)
-                            Text(weekdayOrder.filter(template.weekdays.contains).map(weekdayName).joined(separator: " · "))
+                            Text(template.name).font(.title3.bold())
+                            Text("\(template.exercises.count) exercice\(template.exercises.count > 1 ? "s" : "") · \(formatSetCount(template.exercises.reduce(0) { $0 + $1.sets }))")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent)
+                            Text(template.weekdays.isEmpty ? "Sans jour fixe" : weekdayOrder.filter(template.weekdays.contains).map(weekdayName).joined(separator: " · "))
+                                .font(.subheadline)
                                 .foregroundStyle(Theme.secondary)
                         }
-                        .frame(minHeight: 44)
+                        .padding(.vertical, 8)
                     }
                     .listRowBackground(Theme.card)
                     .swipeActions {
@@ -41,7 +44,7 @@ struct ProgramsView: View {
                         position: (templates.map(\.position).max() ?? -1) + 1
                     )
                     context.insert(template)
-                    try? context.save()
+                    context.saveReporting()
                     path.append(template)
                 }
             }
@@ -51,7 +54,7 @@ struct ProgramsView: View {
                 Button("Supprimer", role: .destructive) {
                     if let toDelete { context.delete(toDelete) }
                     toDelete = nil
-                    try? context.save()
+                    context.saveReporting()
                 }
             }
         }
@@ -131,7 +134,7 @@ struct TemplateEditorView: View {
             item.position = index
             item.supersetGroup = groups[index]
         }
-        try? context.save()
+        context.saveReporting()
     }
 }
 

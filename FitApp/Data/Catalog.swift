@@ -1,7 +1,6 @@
 import FitCore
 import Foundation
 import SwiftData
-import UIKit
 
 /// Fiche de free-exercise-db (domaine public), embarquée et en lecture seule.
 struct CatalogEntry: Decodable, Identifiable, Sendable {
@@ -26,9 +25,8 @@ struct CatalogEntry: Decodable, Identifiable, Sendable {
 
     var equipmentName: String { equipment.flatMap { Catalog.equipmentNames[$0] } ?? "Autre" }
 
-    func image(_ index: Int) -> UIImage? {
+    func imageURL(_ index: Int) -> URL? {
         Bundle.main.url(forResource: "\(id)_\(index)", withExtension: "jpg")
-            .flatMap { UIImage(contentsOfFile: $0.path) }
     }
 }
 
@@ -95,17 +93,43 @@ extension Store {
         context.insert(item)
         item.exercise = exercise
         item.template = template
-        try? context.save()
+        context.saveReporting()
     }
 
+    typealias History = [(date: Date, sets: [PerformedSet])]
+
     /// Séances terminées d'un exercice avec au moins une série faite, de la plus ancienne à la plus récente.
-    static func history(of exercise: Exercise) -> [(date: Date, sets: [PerformedSet])] {
-        exercise.sessionUses
-            .compactMap { entry in
-                guard let session = entry.session, session.endedAt != nil, !entry.done.isEmpty else { return nil }
-                return (date: session.startedAt, sets: entry.done)
-            }
-            .sorted { $0.date < $1.date }
+    static func history(of exercise: Exercise) -> History {
+        let key = exercise.key
+        let predicate = #Predicate<SessionExercise> { $0.exercise?.key == key && $0.session?.endedAt != nil }
+        guard let context = exercise.modelContext else { return [] }
+        return histories(matching: predicate, in: context)[key] ?? []
+    }
+
+    /// Historique de tous les exercices, par clé, en une seule lecture.
+    static func histories(in context: ModelContext) -> [String: History] {
+        histories(matching: #Predicate { $0.session?.endedAt != nil }, in: context)
+    }
+
+    private static func histories(
+        matching predicate: Predicate<SessionExercise>, in context: ModelContext
+    ) -> [String: History] {
+        var descriptor = FetchDescriptor(predicate: predicate)
+        // Charge les séries avec leurs exercices, au lieu d'une lecture par ligne.
+        descriptor.relationshipKeyPathsForPrefetching = [\.sets, \.session, \.exercise]
+        var result: [String: History] = [:]
+        for entry in (try? context.fetch(descriptor)) ?? [] {
+            guard let key = entry.exercise?.key, let date = entry.session?.startedAt else { continue }
+            let done = entry.done
+            if !done.isEmpty { result[key, default: []].append((date: date, sets: done)) }
+        }
+        return result.mapValues { $0.sorted { $0.date < $1.date } }
+    }
+
+    /// Les séances d'un intervalle, sans charger le reste du carnet.
+    static func sessions(in week: DateInterval) -> Predicate<WorkoutSession> {
+        let start = week.start, end = week.end
+        return #Predicate { $0.startedAt >= start && $0.startedAt < end }
     }
 
     static func weeklyVolume(_ sessions: [WorkoutSession], week: DateInterval) -> [String: Double] {

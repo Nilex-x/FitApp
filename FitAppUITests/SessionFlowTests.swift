@@ -30,13 +30,16 @@ final class SessionFlowTests: XCTestCase {
         springboard.buttons["+15 s"].tap()
         sleep(2)
         snapshot(XCUIScreen.main, "9-apres-15s")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        // L’île peut rester ouverte après l’ajustement. Un appui long la refermerait.
+        if !springboard.buttons["Passer"].exists || !springboard.buttons["Passer"].isHittable {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        }
         XCTAssertTrue(springboard.buttons["Passer"].waitForExistence(timeout: 5))
         springboard.buttons["Passer"].tap()
         sleep(2)
         app.activate()
         XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["+15 s"].exists, "Le repos aurait dû être passé depuis l'île")
+        XCTAssertTrue(app.buttons["+15 s"].waitForNonExistence(timeout: 5), "Le repos aurait dû être passé depuis l'île")
 
         // La Live Activity doit revenir au repos suivant.
         app.buttons["Valider la série 2"].firstMatch.tap()
@@ -110,12 +113,62 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
-    private func startPush(_ app: XCUIApplication) {
+    func testReprendreAvecProgression() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        startPush(app)
+        app.buttons["Valider la série 1"].firstMatch.tap()
+        allowNotificationsIfAsked()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.staticTexts["En pause"].waitForExistence(timeout: 5))
+        app.buttons["Passer"].tap()
+        app.buttons["Fermer"].tap()
+        let resume = app.buttons["Reprendre"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 série validée sur 20"].exists)
+        snapshot(app, "reprise")
+        resume.tap()
+        app.buttons["Liste"].tap()
+        XCTAssertTrue(app.buttons["Série 1 faite"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSerieGuideeEtEchec() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        startPush(app, guided: true)
+        snapshot(app, "guide")
+        app.buttons["Compter depuis la première rep"].tap()
+        app.buttons["Répétition faite  +1"].tap()
+        app.buttons["Difficile"].tap()
+        app.switches["Échec musculaire"].firstMatch.tap()
+        let done = app.buttons["Série terminée"]
+        XCTAssertTrue(scrollTo(done, app))
+        snapshot(app, "effort")
+        done.tap()
+        XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+        snapshot(app, "repos-guide")
+        for _ in 0..<8 where app.buttons["-15 s"].exists { app.buttons["-15 s"].tap() }
+        XCTAssertTrue(app.staticTexts["Série 2 sur 3"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Série terminée"].exists)
+        let finish = app.buttons["Terminer la séance"]
+        XCTAssertTrue(scrollTo(finish, app))
+        finish.tap()
+        XCTAssertTrue(app.staticTexts["Série 1 · 2 reps · Difficile · Échec musculaire"].waitForExistence(timeout: 5))
+        snapshot(app, "bilan-guide")
+    }
+
+    @MainActor
+    private func startPush(_ app: XCUIApplication, guided: Bool = false) {
         let menu = app.buttons["Faire une autre séance"]
         XCTAssertTrue(scrollTo(menu, app))
         menu.tap()
         app.buttons["Push"].firstMatch.tap()
         allowNotificationsIfAsked()
+        if !guided { app.buttons["Liste"].tap() }
         XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
     }
 

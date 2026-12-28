@@ -17,6 +17,12 @@ final class ProgressTests: XCTestCase {
 
         let search = app.searchFields.firstMatch
         search.tap()
+        search.typeText("zzzzzzzz")
+        let reset = app.buttons["Réinitialiser la recherche"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        XCTAssertTrue(app.staticTexts["Mes exercices"].waitForExistence(timeout: 5))
+        search.tap()
         search.typeText("face pull")
         app.staticTexts["Face Pull"].firstMatch.tap()
         app.buttons["Ajouter à un programme"].tap()
@@ -50,6 +56,7 @@ final class ProgressTests: XCTestCase {
         for label in ["Autoriser", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 1) {
             springboard.buttons[label].tap()
         }
+        app.buttons["Liste"].tap()
         app.buttons["Plus lourd"].firstMatch.tap()
         app.buttons["Valider la série 1"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))

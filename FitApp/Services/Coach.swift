@@ -131,7 +131,7 @@ extension Store {
         guard let session = entry.session, entry.exercise !== exercise else { return }
         let remaining = entry.ordered.filter { $0.completedAt == nil }
         guard !remaining.isEmpty else { return }
-        let previous = lastPerformance(of: exercise)
+        let previous = lastPerformance(of: exercise).sets
         let values = Progression.prefill(previous: previous, count: (entry.sets.map(\.position).max() ?? 0) + 1,
                                          repMin: entry.repMin)
         let target: SessionExercise
@@ -143,6 +143,8 @@ extension Store {
                                      repMin: entry.repMin, repMax: entry.repMax, restSeconds: entry.restSeconds)
             context.insert(target)
             target.session = session
+            // L'exercice remplacé garde son objectif : interrompu, il ne fait pas monter la charge.
+            target.plannedSets = remaining.count
         }
         target.exercise = exercise
         for set in remaining {
@@ -150,7 +152,7 @@ extension Store {
             set.reps = values[set.position].reps
             set.sessionExercise = target
         }
-        try? context.save()
+        context.saveReporting()
     }
 
     static func weeklyReport(sessions: [WorkoutSession], weights: [BodyWeight], now: Date = .now) -> WeeklyReport {
