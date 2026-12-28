@@ -1,3 +1,4 @@
+import FoundationModels
 import SwiftData
 import SwiftUI
 
@@ -14,24 +15,14 @@ struct RootView: View {
             Tab("Programmes", systemImage: "list.bullet.rectangle") { ProgramsView() }
             Tab("Exercices", systemImage: "dumbbell.fill") { LibraryView() }
             Tab("Progrès", systemImage: "chart.line.uptrend.xyaxis") { StatsView() }
-            Tab("Coach", systemImage: "sparkles") { ComingSoonView(title: "Coach", phase: 4) }
+            // Appareil incompatible : l'onglet disparaît. Sinon l'écran explique quoi faire.
+            if Coach.model.availability != .unavailable(.deviceNotEligible) {
+                Tab("Coach", systemImage: "sparkles") { CoachView() }
+            }
         }
         .fullScreenCover(item: $presented) { SessionView(session: $0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await RestController.shared.clearIfFinished() } }
-        }
-    }
-}
-
-struct ComingSoonView: View {
-    let title: String
-    let phase: Int
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("Bientôt", systemImage: "hammer", description: Text("Prévu en phase \(phase)."))
-                .screenBackground()
-                .navigationTitle(title)
         }
     }
 }

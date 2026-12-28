@@ -11,6 +11,7 @@ struct SessionView: View {
     @State private var showSummary = false
     @State private var confirmAbandon = false
     @State private var validations = 0
+    @State private var replacing: SessionExercise?
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -61,6 +62,11 @@ struct SessionView: View {
             }
         }
         .sheet(isPresented: $showRest) { RestView() }
+        .sheet(item: $replacing) { entry in
+            if let exercise = entry.exercise {
+                ReplacementView(exercise: exercise) { Store.replace(entry, with: $0, in: context) }
+            }
+        }
         .sensoryFeedback(.success, trigger: validations)
     }
 
@@ -92,7 +98,16 @@ struct SessionView: View {
             if entry.supersetGroup != nil {
                 Text("SUPERSET").font(.caption.bold()).foregroundStyle(Theme.accent)
             }
-            Text(entry.exercise?.name ?? "").font(.headline)
+            HStack {
+                Text(entry.exercise?.name ?? "").font(.headline)
+                Spacer()
+                if Coach.isAvailable, entry.exercise?.muscles.isEmpty == false,
+                   entry.sets.contains(where: { $0.completedAt == nil }) {
+                    Button("Remplacer (machine prise)", systemImage: "arrow.triangle.2.circlepath") { replacing = entry }
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                }
+            }
             Text("\(entry.repMin)-\(entry.repMax) reps · repos \(formatDuration(Double(entry.restSeconds))) · RIR 1-3"
                  + (entry.exercise?.equipment == "Haltères" ? " · kg par haltère" : ""))
                 .font(.caption).foregroundStyle(Theme.secondary)
@@ -143,7 +158,7 @@ struct SessionView: View {
         let entries = session.ordered
         guard let index = entries.firstIndex(where: { $0 === entry }),
               Superset.startsRest(afterExercise: index, setIndex: set.position,
-                                  groups: entries.map(\.supersetGroup), setCounts: entries.map(\.sets.count))
+                                  groups: entries.map(\.supersetGroup), setCounts: entries.map { ($0.sets.map(\.position).max() ?? -1) + 1 })
         else { return }
         // Pas de repos après la toute dernière série.
         guard entry.restSeconds > 0,

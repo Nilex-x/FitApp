@@ -9,6 +9,7 @@ struct CatalogEntry: Decodable, Identifiable, Sendable {
     let name: String
     let equipment: String?
     let mechanic: String?
+    let category: String
     let primary: [String]
     let secondary: [String]
     let instructions: [String]
