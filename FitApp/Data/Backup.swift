@@ -98,7 +98,10 @@ struct Backup: Codable {
     private func validate() throws {
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
+        let positions = 0..<10_000
         for template in templates {
+            guard positions.contains(template.position), template.items.allSatisfy({ positions.contains($0.position) })
+            else { throw Failure.invalid("position hors limites") }
             guard template.weekdays.allSatisfy((1...7).contains) else { throw Failure.invalid("jour inconnu") }
             for item in template.items {
                 guard keys.contains(item.exercise) else { throw Failure.invalid("exercice manquant") }
@@ -109,6 +112,9 @@ struct Backup: Codable {
         }
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
+            guard positions.contains(entry.position),
+                  entry.sets.allSatisfy({ positions.contains($0.position) && (0...10_000).contains($0.reps) })
+            else { throw Failure.invalid("série hors limites") }
         }
     }
 }
@@ -227,12 +233,18 @@ extension Store {
             summary.sessions += 1
         }
 
-        var dates = try context.fetch(FetchDescriptor<BodyWeight>()).map(\.date).sorted()
-        for data in backup.weights where !dates.contains(where: { abs($0.timeIntervalSince(data.date)) < 1 }) {
+        let weights = try context.fetch(FetchDescriptor<BodyWeight>())
+        var known = weights.map { (date: $0.date, kg: $0.kg) }
+        var ids = Set(weights.compactMap(\.healthUUID))
+        for data in backup.weights {
+            // Même échantillon Santé, ou même valeur au même instant.
+            if let id = data.healthUUID, ids.contains(id) { continue }
+            if known.contains(where: { abs($0.date.timeIntervalSince(data.date)) < 1 && $0.kg == data.kg }) { continue }
             let weight = BodyWeight(date: data.date, kg: data.kg, source: data.source)
             context.insert(weight)
             weight.healthUUID = data.healthUUID
-            dates.append(data.date)
+            data.healthUUID.map { _ = ids.insert($0) }
+            known.append((data.date, data.kg))
             summary.weights += 1
         }
         return summary

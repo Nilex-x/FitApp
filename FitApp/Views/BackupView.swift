@@ -20,6 +20,7 @@ struct ExportFile: FileDocument {
 struct BackupView: View {
     @Environment(\.modelContext) private var context
     @AppStorage("lastBackup") private var lastBackup = 0.0
+    @AppStorage("restoreCount") private var restoreCount = 0
     @State private var file: ExportFile?
     @State private var type = UTType.json
     @State private var exporting = false
@@ -113,6 +114,7 @@ struct BackupView: View {
         do {
             let added = try Store.restore(backup, into: context)
             HealthService.resetWeightSync()
+            restoreCount += 1
             message = "Restauré : \(added.sessions) séance(s) et \(added.weights) pesée(s) ajoutées."
         } catch {
             message = "Rien n'a été modifié. \(error.localizedDescription)"

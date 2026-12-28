@@ -82,6 +82,11 @@ import Testing
         let session = Store.startSession(from: try templates()[0], deload: false, in: context)
         session.ordered[0].ordered[0].completedAt = .now
         #expect(throws: DiskFull.self) { try Store.finish(session, in: context) { _ in throw DiskFull() } }
+        // Rien ne doit rester en attente : un autre enregistrement ne clôt pas la séance.
+        try context.save()
+        #expect(session.endedAt == nil)
+        #expect(try context.fetchCount(FetchDescriptor<SetEntry>()) == 20)
+        #expect(session.ordered.reduce(0) { $0 + $1.sets.count } == 20)
         #expect(session.ordered[0].done.count == 1)
         #expect(try Store.finish(session, in: context))
         #expect(session.ordered.reduce(0) { $0 + $1.sets.count } == 1)
@@ -101,5 +106,21 @@ import Testing
         #expect(Store.lastPerformance(of: bench).sets.map(\.weight) == [80])
         #expect(Store.history(of: bench).map { $0.sets[0].weight } == [60, 70, 80])
         #expect(Store.histories(in: context)[bench.key]?.count == 3)
+    }
+
+    @Test func objectifDuJourConserveSiLaFourchetteChange() throws {
+        let push = try templates()[0]
+        push.ordered[0].repMax = 12
+        let first = Store.startSession(from: push, deload: false, in: context, now: Date(timeIntervalSince1970: 0))
+        for set in first.ordered[0].sets {
+            set.weight = 60
+            set.reps = 10
+            set.completedAt = .now
+        }
+        try Store.finish(first, in: context)
+
+        push.ordered[0].repMax = 10
+        let bench = Store.startSession(from: push, deload: false, in: context).ordered[0]
+        #expect(Store.advice(for: bench, performed: Store.lastPerformance(of: bench.exercise!)) == .keep(weight: 60))
     }
 }

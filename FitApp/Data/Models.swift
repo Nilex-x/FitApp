@@ -139,8 +139,11 @@ typealias SetEntry = SchemaV2.SetEntry
 typealias BodyWeight = SchemaV2.BodyWeight
 
 enum MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV2.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var stages: [MigrationStage] {
+        // Seulement des champs facultatifs ajoutés : la migration automatique suffit.
+        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+    }
 }
 
 extension WorkoutTemplate {

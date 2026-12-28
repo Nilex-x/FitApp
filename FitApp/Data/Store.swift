@@ -41,8 +41,9 @@ enum Store {
     /// Dernière fois qu'un exercice a été fait, hors décharge.
     struct Performance: Equatable {
         var sets: [PerformedSet] = []
-        /// Séries prévues ce jour-là ; nil si inconnu.
+        /// Objectif de ce jour-là : séries prévues (nil si inconnu) et haut de la fourchette.
         var plannedSets: Int?
+        var repMax: Int?
     }
 
     /// Requête ciblée : seule la séance cherchée est chargée, quelle que soit la taille du carnet.
@@ -58,7 +59,7 @@ enum Store {
         )
         descriptor.fetchLimit = 1
         let last = try? context.fetch(descriptor).first
-        return Performance(sets: last?.done ?? [], plannedSets: last?.plannedSets)
+        return Performance(sets: last?.done ?? [], plannedSets: last?.plannedSets, repMax: last?.repMax)
     }
 
     static func startSession(
@@ -90,33 +91,41 @@ enum Store {
         return session
     }
 
-    /// Conseil pour la prochaine fois. Une performance passée est jugée sur les séries
-    /// prévues ce jour-là, même si le programme a changé depuis.
+    /// Conseil pour la prochaine fois. Une performance passée est jugée sur l'objectif
+    /// de ce jour-là, même si le programme a changé depuis.
     static func advice(for entry: SessionExercise, performed: Performance) -> LoadAdvice {
         Progression.advice(
             sets: performed.sets, plannedSets: performed.plannedSets ?? entry.plannedSets ?? entry.sets.count,
-            repMax: entry.repMax, repMin: entry.repMin, increment: entry.exercise?.increment ?? 2.5
+            repMax: performed.repMax ?? entry.repMax, repMin: entry.repMin, increment: entry.exercise?.increment ?? 2.5
         )
     }
 
     /// Retire les séries non faites. Une séance sans aucune série est supprimée.
-    /// Renvoie false dans ce cas. Si l'enregistrement échoue, lève l'erreur :
+    /// Renvoie false dans ce cas. Si l'enregistrement échoue, la séance reste ouverte et intacte :
     /// on peut rappeler la fonction pour réessayer.
     @discardableResult
     static func finish(
         _ session: WorkoutSession, in context: ModelContext, now: Date = .now,
         save: (ModelContext) throws -> Void = { try $0.save() }
     ) throws -> Bool {
-        if session.ordered.allSatisfy({ $0.done.isEmpty }) {
+        // Les séries saisies sont écrites d'abord : l'annulation ne doit porter que sur la clôture.
+        try context.save()
+        let kept = !session.ordered.allSatisfy { $0.done.isEmpty }
+        if kept {
+            for entry in session.exercises {
+                for set in entry.sets where set.completedAt == nil { context.delete(set) }
+            }
+            session.endedAt = now
+        } else {
             context.delete(session)
+        }
+        do {
             try save(context)
-            return false
+        } catch {
+            // Sans ça, l'enregistrement automatique clôturerait la séance plus tard, sans Santé.
+            context.rollback()
+            throw error
         }
-        for entry in session.exercises {
-            for set in entry.sets where set.completedAt == nil { context.delete(set) }
-        }
-        session.endedAt = now
-        try save(context)
-        return true
+        return kept
     }
 }

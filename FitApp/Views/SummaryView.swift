@@ -79,6 +79,6 @@ struct SummaryView: View {
     private func advice(_ entry: SessionExercise) -> String {
         if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
         // Les séries non faites comptent dans le total prévu.
-        return Store.advice(for: entry, performed: .init(sets: entry.done, plannedSets: entry.plannedSets)).message
+        return Store.advice(for: entry, performed: .init(sets: entry.done, plannedSets: entry.plannedSets, repMax: entry.repMax)).message
     }
 }

@@ -101,4 +101,10 @@ import Testing
         HealthService.merge([], deleted: [old.id, manual.id], into: context)
         #expect(try weights() == [72])
     }
+
+    @Test func ancienneValeurCorrigeeDansSanteAvantLaMiseAJour() throws {
+        context.insert(BodyWeight(date: Date(timeIntervalSince1970: 0), kg: 70, source: "health"))
+        HealthService.merge([sample(0, 71)], into: context)
+        #expect(try weights() == [71])
+    }
 }
