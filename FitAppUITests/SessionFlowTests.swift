@@ -139,11 +139,16 @@ final class SessionFlowTests: XCTestCase {
     @MainActor
     func testSerieGuideeEtEchec() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-quickEntry", "NO"]
         app.launch()
         startPush(app, guided: true)
         snapshot(app, "guide")
-        app.buttons["Compter depuis la première rep"].tap()
+        let options = app.buttons["Options de la série"]
+        XCTAssertTrue(scrollTo(options, app))
+        options.tap()
+        let count = app.buttons["Compter depuis la première rep"]
+        XCTAssertTrue(scrollTo(count, app))
+        count.tap()
         app.buttons["Répétition faite  +1"].tap()
         app.buttons["Difficile"].tap()
         app.switches["Échec musculaire"].firstMatch.tap()
@@ -162,6 +167,20 @@ final class SessionFlowTests: XCTestCase {
         finish.tap()
         XCTAssertTrue(app.staticTexts["Série 1 · 2 reps · Difficile · Échec musculaire"].waitForExistence(timeout: 5))
         snapshot(app, "bilan-guide")
+    }
+
+    @MainActor
+    func testSerieValidableSansDifficulteParDefaut() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        startPush(app, guided: true)
+        XCTAssertTrue(app.buttons["Comment faire"].exists)
+        XCTAssertFalse(app.buttons["Difficile"].exists)
+        snapshot(app, "guide-epure")
+        app.buttons["Série terminée"].tap()
+        XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+        app.buttons["Passer"].tap()
     }
 
     @MainActor
@@ -254,6 +273,9 @@ final class SessionFlowTests: XCTestCase {
                 app.buttons["Pourquoi ?"].firstMatch.tap()
                 sleep(2)
                 snapshot(app, "20-recommandation")
+                // Détail ouvert, les actions du conseil peuvent passer sous le bouton de validation.
+                app.swipeUp()
+                snapshot(app, "20-actions")
                 app.buttons["Ignorer"].tap()
                 XCTAssertTrue(app.buttons["Ignorer"].waitForNonExistence(timeout: 5))
                 app.buttons["Liste"].tap()

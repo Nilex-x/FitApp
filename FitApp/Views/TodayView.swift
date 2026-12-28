@@ -51,7 +51,7 @@ struct TodayView: View {
                         missedCard
                         if deloadDue { deloadCard }
                         if deloadActive {
-                            Label("Semaine de décharge : moins de séries, mêmes charges.", systemImage: "leaf")
+                            Label("Semaine allégée : moins de séries, mêmes charges.", systemImage: "leaf")
                                 .foregroundStyle(Theme.alert)
                                 .card()
                         }
@@ -207,14 +207,14 @@ struct TodayView: View {
 
     private var deloadCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Décharge proposée").font(.headline).foregroundStyle(Theme.alert)
-            Text("Plus de 5 semaines d'entraînement. Pendant 7 jours : deux fois moins de séries, mêmes charges.")
+            Text("Semaine allégée proposée").font(.headline).foregroundStyle(Theme.alert)
+            Text("Plus de 5 semaines d'entraînement : ton corps a besoin de souffler. Pendant 7 jours, deux fois moins de séries, mêmes charges.")
             HStack {
                 Button("Dans une semaine") {
                     deloadSnooze = Date.now.addingTimeInterval(7 * 86_400).timeIntervalSince1970
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
-                Button("Commencer la décharge") { deloadStart = Date.now.timeIntervalSince1970 }
+                Button("Alléger cette semaine") { deloadStart = Date.now.timeIntervalSince1970 }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.bordered)
             }

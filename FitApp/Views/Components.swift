@@ -44,7 +44,7 @@ extension LoadAdvice {
         switch self {
         case .increase(let weight, let reps): "Monte à \(formatWeight(weight)) kg et repars à \(reps) reps"
         case .keep(let weight?): "Garde \(formatWeight(weight)) kg"
-        case .keep(nil): "Pas de charge notée : vise le haut de la fourchette"
+        case .keep(nil): "Aucune charge notée"
         }
     }
 }

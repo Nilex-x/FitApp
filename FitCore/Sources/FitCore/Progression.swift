@@ -58,10 +58,10 @@ public struct Recommendation: Equatable, Sendable {
     public var explanation: String {
         switch reason {
         case .noWeight: "Aucune charge notée la dernière fois."
-        case .failure: "Un échec musculaire a été noté : pas de hausse."
+        case .failure: "Tu as noté une répétition ratée : on garde la charge."
         case .manual: strategy.rule
         case .incomplete(let successful, let planned, let reps):
-            "\(successful) sur \(planned) séries prévues à \(reps) reps ou plus avec la charge la plus lourde."
+            "Pour monter, il faut \(reps) reps à chaque série. Réussi : \(successful) sur \(planned)."
         case .reached(let planned, let reps):
             "Les \(planned) séries prévues ont atteint \(reps) reps avec la charge la plus lourde."
         }

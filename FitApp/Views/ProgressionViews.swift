@@ -29,7 +29,7 @@ struct RecommendationCard: View {
                     .font(.subheadline.bold()).foregroundStyle(Theme.accent)
                 DisclosureGroup("Pourquoi ?") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(recommendation.strategy.label) · \(recommendation.explanation)")
+                        Text(recommendation.explanation)
                         if entry.cycleLoad != 0 {
                             Text("Charge ajustée de \(formatWeight(entry.cycleLoad)) % par la semaine de cycle.")
                         }

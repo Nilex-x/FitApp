@@ -115,12 +115,13 @@ struct SummaryView: View {
     }
 
     private func advice(_ entry: SessionExercise) -> String {
-        if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
+        if session.isDeload { return "Semaine allégée : reprends ensuite tes charges habituelles" }
         // Les séries non faites comptent dans le total prévu.
         let recommendation = Store.recommendation(for: entry, performed: .init(
             sets: entry.reference, plannedSets: entry.plannedSets, repMin: entry.repMin, repMax: entry.repMax))
         if recommendation.reason == .failure { return "Échec noté · pas de hausse de charge proposée" }
         if recommendation.strategy == .manual { return "Progression manuelle" }
+        if recommendation.reason == .noWeight { return "Vise \(entry.repMax) répétitions par série la prochaine fois." }
         return "\(recommendation.advice.message)\n\(recommendation.explanation)"
     }
 }
