@@ -1,0 +1,104 @@
+import XCTest
+
+final class SessionFlowTests: XCTestCase {
+    @MainActor
+    func testSeanceCompleteAbandonEtSuppression() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest"]
+        app.launch()
+        snapshot(app, "1-aujourdhui")
+
+        // Aujourd'hui peut être un jour de repos : on passe par le menu.
+        startPush(app)
+        app.buttons["Plus lourd"].firstMatch.tap()
+        snapshot(app, "2-seance")
+        app.buttons["Valider la série 1"].firstMatch.tap()
+        allowNotificationsIfAsked()
+        XCTAssertTrue(app.buttons["+15 s"].waitForExistence(timeout: 5))
+        app.buttons["+15 s"].tap()
+        snapshot(app, "3-repos")
+
+        // Live Activity : visible hors de l'app.
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        snapshot(XCUIScreen.main, "7-ile")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        sleep(2)
+        snapshot(XCUIScreen.main, "8-ile-ouverte")
+        // Les boutons de l'île agissent sur le chrono de l'app.
+        springboard.buttons["+15 s"].tap()
+        sleep(2)
+        snapshot(XCUIScreen.main, "9-apres-15s")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        XCTAssertTrue(springboard.buttons["Passer"].waitForExistence(timeout: 5))
+        springboard.buttons["Passer"].tap()
+        sleep(2)
+        app.activate()
+        XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["+15 s"].exists, "Le repos aurait dû être passé depuis l'île")
+
+        app.swipeUp(velocity: .fast)
+        let finish = app.buttons["Terminer la séance"]
+        while !finish.isHittable { app.swipeUp(velocity: .fast) }
+        finish.tap()
+        app.buttons["Correct"].tap()
+        snapshot(app, "4-bilan")
+        app.buttons["Enregistrer"].tap()
+        XCTAssertTrue(app.staticTexts["Carnet"].waitForExistence(timeout: 5) || scrollTo(app.staticTexts["Carnet"], app))
+
+        // Abandon d'une séance.
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+        startPush(app)
+        app.buttons["Abandonner"].firstMatch.tap()
+        app.buttons.matching(identifier: "Abandonner").element(boundBy: 1).tap()
+
+        // Suppression depuis le carnet.
+        let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '1 série'")).firstMatch
+        XCTAssertTrue(scrollTo(row, app))
+        row.tap()
+        app.buttons["Supprimer la séance"].tap()
+        app.buttons["Supprimer"].tap()
+        XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Programmes"].tap()
+        snapshot(app, "5-programmes")
+        app.staticTexts["Pull"].firstMatch.tap()
+        snapshot(app, "6-editeur")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    @MainActor
+    private func startPush(_ app: XCUIApplication) {
+        let menu = app.buttons["Faire une autre séance"]
+        XCTAssertTrue(scrollTo(menu, app))
+        menu.tap()
+        app.buttons["Push"].firstMatch.tap()
+        allowNotificationsIfAsked()
+        XCTAssertTrue(app.buttons["Plus lourd"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func scrollTo(_ element: XCUIElement, _ app: XCUIApplication) -> Bool {
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        return element.exists
+    }
+
+    @MainActor
+    private func allowNotificationsIfAsked() {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Autoriser", "Allow"] where springboard.buttons[label].waitForExistence(timeout: 1) {
+            springboard.buttons[label].tap()
+            return
+        }
+    }
+
+    @MainActor
+    private func snapshot(_ app: any XCUIScreenshotProviding, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
