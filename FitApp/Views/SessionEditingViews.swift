@@ -53,7 +53,9 @@ struct OrganizeSessionView: View {
             if remaining > 0 {
                 Menu {
                     Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
-                    Button("Retirer une série", systemImage: "minus") { Store.removeLastSet(of: entry, in: context) }
+                    if Store.canRemoveSet(of: entry) {
+                        Button("Retirer une série", systemImage: "minus") { Store.removeLastSet(of: entry, in: context) }
+                    }
                     Button(done == 0 ? "Retirer l’exercice" : "Retirer les séries restantes",
                            systemImage: "trash", role: .destructive) {
                         Store.removeRemaining(of: entry, in: context)

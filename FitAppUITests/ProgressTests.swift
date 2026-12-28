@@ -46,7 +46,7 @@ final class ProgressTests: XCTestCase {
     @MainActor
     func testRecordsApresUneSeance() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
         app.launch()
         let menu = app.buttons["Faire une autre séance"]
         for _ in 0..<5 where !menu.isHittable { app.swipeUp() }
