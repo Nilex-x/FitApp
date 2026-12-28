@@ -146,7 +146,7 @@ struct CycleView: View {
                 Section("Semaine \(index + 1)" + (program.currentWeek()?.index == index ? " · en cours" : "")) {
                     Stepper("Séries : \(signed(week.sets))", value: binding(index, \.sets), in: -5...5)
                     Stepper("Reps : \(signed(week.reps))", value: binding(index, \.reps), in: -6...6)
-                    Stepper("Charge : \(signed(Int(week.load))) %", value: binding(index, \.load), in: -30...30, step: 2.5)
+                    Stepper("Charge : \(week.load > 0 ? "+" : "")\(formatWeight(week.load)) %", value: binding(index, \.load), in: -30...30, step: 2.5)
                 }
                 .listRowBackground(Theme.card)
             }

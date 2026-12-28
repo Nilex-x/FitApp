@@ -173,11 +173,24 @@ extension Store {
 
     /// Ajoute les séances à `program`, ou crée un programme inactif. Les exercices déjà connus sont gardés tels quels.
     static func importFile(_ file: ProgramFile, into program: Program? = nil, in context: ModelContext) throws {
+        // Tout ou rien : ce qui attendait est écrit d'abord, puis un échec annule l'import entier.
+        try context.save()
+        do {
+            try add(file, into: program, in: context)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private static func add(_ file: ProgramFile, into program: Program?, in context: ModelContext) throws {
         let target: Program
         if let program {
             target = program
         } else {
-            target = try newProgram(file.name, in: context)
+            target = Program(name: file.name, position: (try programs(context).map(\.position).max() ?? -1) + 1)
+            context.insert(target)
             target.cycle = file.cycle ?? []
         }
         var exercises = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Exercise>()).map { ($0.key, $0) })
@@ -204,7 +217,6 @@ extension Store {
                 item.template = template
             }
         }
-        try context.save()
     }
 
     /// Une séance prévue plus tôt cette semaine, ni faite depuis ni écartée.

@@ -160,6 +160,9 @@ struct Backup: Codable {
                 else { throw Failure.invalid("réglage de programme hors limites") }
             }
         }
+        guard exercises.allSatisfy({ (0...100).contains($0.increment) }),
+              sessions.flatMap(\.entries).allSatisfy({ (-50...50).contains($0.cycleLoad ?? 0) })
+        else { throw Failure.invalid("charge hors limites") }
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
             guard positions.contains(entry.position),
@@ -243,12 +246,15 @@ extension Store {
     /// Le carnet et les pesées sont fusionnés sans doublon ; les programmes et les réglages
     /// des exercices sont remplacés par ceux de la sauvegarde. Tout ou rien.
     @discardableResult
-    static func restore(_ backup: Backup, into context: ModelContext) throws -> Backup.Summary {
+    static func restore(
+        _ backup: Backup, into context: ModelContext,
+        save: (ModelContext) throws -> Void = { try $0.save() }
+    ) throws -> Backup.Summary {
         // Ce qui attend encore d'être écrit ne doit pas partir avec l'annulation.
         try context.save()
         do {
             let summary = try apply(backup, to: context)
-            try context.save()
+            try save(context)
             if let equipment = backup.equipment { Equipment.selected = Set(equipment) }
             return summary
         } catch {
@@ -276,19 +282,27 @@ extension Store {
         }
 
         for template in try context.fetch(FetchDescriptor<WorkoutTemplate>()) { context.delete(template) }
-        for program in try context.fetch(FetchDescriptor<Program>()) { context.delete(program) }
-        // Sans cette écriture, un programme recréé avec le même identifiant serait fusionné avec l'ancien.
-        try context.save()
+        // Aucune écriture avant la fin : les programmes connus sont mis à jour sur place,
+        // car en recréer un avec le même identifiant unique obligerait à enregistrer entre les deux.
+        var existing = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Program>()).map { ($0.uid, $0) })
         var programs: [UUID: Program] = [:]
         for data in backup.programs ?? [] {
-            let program = Program(uid: data.uid, name: data.name, position: data.position)
-            context.insert(program)
+            let program: Program
+            if let found = existing.removeValue(forKey: data.uid) {
+                program = found
+                program.name = data.name
+                program.position = data.position
+            } else {
+                program = Program(uid: data.uid, name: data.name, position: data.position)
+                context.insert(program)
+            }
             program.isActive = data.isActive
             program.isArchived = data.isArchived
             program.cycle = data.cycle ?? []
             program.cycleStart = data.cycleStart
             programs[data.uid] = program
         }
+        for program in existing.values { context.delete(program) }
         for data in backup.templates {
             let template = WorkoutTemplate(name: data.name, weekdays: data.weekdays, position: data.position)
             context.insert(template)

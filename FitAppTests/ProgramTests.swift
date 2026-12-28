@@ -116,6 +116,23 @@ import Testing
         #expect(try program().templates.count == old.templates.count)
     }
 
+    @Test func uneRestaurationQuiEchoueNeSupprimeRien() throws {
+        let original = try program()
+        let empty = Backup(createdAt: .now, exercises: [], templates: [], sessions: [], weights: [], programs: [
+            .init(uid: original.uid, name: "Autre", position: 0, isActive: true, isArchived: false),
+        ])
+        var old = empty
+        old.programs = nil
+        struct Full: Error {}
+        for backup in [empty, old] {
+            #expect(throws: Full.self) { try Store.restore(backup, into: context) { _ in throw Full() } }
+            try context.save()
+            #expect(try Store.programs(context).map(\.name) == ["Programme principal"])
+            #expect(try program().templates.count == 3)
+            #expect(try context.fetchCount(FetchDescriptor<TemplateExercise>()) == 21)
+        }
+    }
+
     @Test func seanceManqueeEtMateriel() throws {
         let calendar = Calendar.isoWeek
         let thursday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 12))!

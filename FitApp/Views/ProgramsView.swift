@@ -235,8 +235,9 @@ struct TemplateExerciseView: View {
         Form {
             Section {
                 Stepper("Séries : \(item.sets)", value: $item.sets, in: 1...10)
-                Stepper("Reps min : \(item.repMin)", value: $item.repMin, in: 1...item.repMax)
-                Stepper("Reps max : \(item.repMax)", value: $item.repMax, in: item.repMin...50)
+                let unit = item.kind == SetKind.isometric.rawValue ? "Secondes" : "Reps"
+                Stepper("\(unit) min : \(item.repMin)", value: $item.repMin, in: 1...item.repMax)
+                Stepper("\(unit) max : \(item.repMax)", value: $item.repMax, in: item.repMin...50)
                 Stepper("Repos : \(formatDuration(Double(item.restSeconds)))", value: $item.restSeconds, in: 0...600, step: 15)
             }
             .listRowBackground(Theme.card)
