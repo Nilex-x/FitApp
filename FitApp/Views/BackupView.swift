@@ -112,6 +112,7 @@ struct BackupView: View {
         pending = nil
         do {
             let added = try Store.restore(backup, into: context)
+            HealthService.resetWeightSync()
             message = "Restauré : \(added.sessions) séance(s) et \(added.weights) pesée(s) ajoutées."
         } catch {
             message = "Rien n'a été modifié. \(error.localizedDescription)"

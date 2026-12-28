@@ -45,10 +45,19 @@ enum Store {
         var plannedSets: Int?
     }
 
+    /// Requête ciblée : seule la séance cherchée est chargée, quelle que soit la taille du carnet.
     static func lastPerformance(of exercise: Exercise) -> Performance {
-        let last = exercise.sessionUses
-            .filter { $0.session?.endedAt != nil && $0.session?.isDeload == false && !$0.done.isEmpty }
-            .max { $0.session!.startedAt < $1.session!.startedAt }
+        guard let context = exercise.modelContext else { return Performance() }
+        let key = exercise.key
+        var descriptor = FetchDescriptor<SessionExercise>(
+            predicate: #Predicate {
+                $0.exercise?.key == key && $0.session?.endedAt != nil && $0.session?.isDeload == false
+                    && $0.sets.contains { $0.completedAt != nil }
+            },
+            sortBy: [SortDescriptor(\.session?.startedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        let last = try? context.fetch(descriptor).first
         return Performance(sets: last?.done ?? [], plannedSets: last?.plannedSets)
     }
 

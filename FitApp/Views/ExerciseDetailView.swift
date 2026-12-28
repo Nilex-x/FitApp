@@ -11,6 +11,7 @@ struct ExerciseDetailView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
     @State private var added: String?
+    @State private var history: Store.History = []
 
     private var muscles: [String] { exercise?.muscles ?? entry?.muscles ?? [] }
     private var steps: [String] {
@@ -23,10 +24,8 @@ struct ExerciseDetailView: View {
                 if let entry, entry.images > 0 {
                     TabView {
                         ForEach(0..<entry.images, id: \.self) { index in
-                            if let image = entry.image(index) {
-                                Image(uiImage: image).resizable().scaledToFit()
-                                    .clipShape(.rect(cornerRadius: 18))
-                            }
+                            CatalogImage(url: entry.imageURL(index), maxPixel: 1200) { ProgressView() }
+                                .clipShape(.rect(cornerRadius: 18))
                         }
                     }
                     .tabViewStyle(.page)
@@ -38,7 +37,7 @@ struct ExerciseDetailView: View {
                 }
                 .card()
                 addMenu
-                if let exercise { historySection(Store.history(of: exercise)) }
+                historySection(history)
                 if !steps.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Consignes").font(.headline)
@@ -54,6 +53,7 @@ struct ExerciseDetailView: View {
         .screenBackground()
         .navigationTitle(exercise?.name ?? entry?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { history = exercise.map(Store.history) ?? [] }
     }
 
     private var addMenu: some View {

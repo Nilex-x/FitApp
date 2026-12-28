@@ -13,6 +13,9 @@ struct SessionView: View {
     @State private var validations = 0
     @State private var replacing: SessionExercise?
     @FocusState private var typing: Bool
+    /// Dernière performance par clé d'exercice : lue à l'ouverture et au remplacement,
+    /// pas à chaque touche.
+    @State private var previousByKey: [String: Store.Performance] = [:]
 
     var body: some View {
         NavigationStack {
@@ -68,12 +71,17 @@ struct SessionView: View {
             }
         }
         .sensoryFeedback(.success, trigger: validations)
+        .task(id: session.ordered.compactMap(\.exercise?.key)) {
+            for exercise in session.exercises.compactMap(\.exercise) where previousByKey[exercise.key] == nil {
+                previousByKey[exercise.key] = Store.lastPerformance(of: exercise)
+            }
+        }
         .saveErrorAlert()
     }
 
     private var restBar: some View {
         Button { showRest = true } label: {
-            TimelineView(.periodic(from: .now, by: 0.5)) { timeline in
+            TimelineView(.rest(rest.timer)) { timeline in
                 let left = rest.timer?.remaining(at: timeline.date) ?? 0
                 HStack {
                     Image(systemName: "timer")
@@ -93,7 +101,7 @@ struct SessionView: View {
     }
 
     private func exerciseCard(_ entry: SessionExercise) -> some View {
-        let previous = entry.exercise.map(Store.lastPerformance) ?? .init()
+        let previous = entry.exercise.flatMap { previousByKey[$0.key] } ?? .init()
         let advice = Store.advice(for: entry, performed: previous)
         return VStack(alignment: .leading, spacing: 8) {
             if entry.supersetGroup != nil {

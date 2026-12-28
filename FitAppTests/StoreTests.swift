@@ -86,4 +86,20 @@ import Testing
         #expect(try Store.finish(session, in: context))
         #expect(session.ordered.reduce(0) { $0 + $1.sets.count } == 1)
     }
+
+    @Test func dernierePerformanceEstLaPlusRecente() throws {
+        let push = try templates()[0]
+        // Enregistrées dans le désordre : seule la date compte.
+        for (day, weight) in [(2.0, 70.0), (3.0, 80.0), (1.0, 60.0)] {
+            let session = Store.startSession(from: push, deload: false, in: context,
+                                             now: Date(timeIntervalSince1970: day * 86_400))
+            session.ordered[0].ordered[0].weight = weight
+            session.ordered[0].ordered[0].completedAt = .now
+            try Store.finish(session, in: context)
+        }
+        let bench = try #require(push.ordered[0].exercise)
+        #expect(Store.lastPerformance(of: bench).sets.map(\.weight) == [80])
+        #expect(Store.history(of: bench).map { $0.sets[0].weight } == [60, 70, 80])
+        #expect(Store.histories(in: context)[bench.key]?.count == 3)
+    }
 }

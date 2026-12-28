@@ -24,6 +24,7 @@ final class HeartRateMonitor: NSObject {
 
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
+    private var failures = 0
 
     var hasSavedDevice: Bool { UserDefaults.standard.string(forKey: Self.savedKey) != nil }
 
@@ -94,12 +95,23 @@ extension HeartRateMonitor: @preconcurrency CBCentralManagerDelegate, @preconcur
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         state = .connected
+        failures = 0
         UserDefaults.standard.set(peripheral.identifier.uuidString, forKey: Self.savedKey)
         peripheral.discoverServices([Self.service])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        reconnect(peripheral)
+        bpm = nil
+        // Échec répété : on espace les essais (2, 4, 8… 60 s) pour épargner la batterie.
+        failures += 1
+        let delay = min(pow(2, Double(failures)), 60)
+        let id = peripheral.identifier
+        Task {
+            try? await Task.sleep(for: .seconds(delay))
+            if let current = self.peripheral, current.identifier == id, current.state == .disconnected {
+                connect(current)
+            }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {

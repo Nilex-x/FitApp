@@ -7,7 +7,7 @@ struct RestView: View {
     @State private var finished = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
+        TimelineView(.rest(rest.timer)) { timeline in
             let left = rest.timer?.remaining(at: timeline.date) ?? 0
             VStack(spacing: 24) {
                 Text(rest.state?.exerciseName ?? "").font(.headline).foregroundStyle(Theme.secondary)
@@ -44,5 +44,14 @@ struct RestView: View {
                 .background(Theme.card, in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension TimelineSchedule where Self == PeriodicTimelineSchedule {
+    /// Un rafraîchissement par seconde affichée, calé sur la fin du repos. En pause, rien ne bouge.
+    static func rest(_ timer: RestTimer?) -> PeriodicTimelineSchedule {
+        guard let timer, !timer.isPaused else { return .periodic(from: .now, by: 3600) }
+        // Juste après chaque seconde pleine, et depuis le passé pour afficher tout de suite.
+        return .periodic(from: timer.endDate.addingTimeInterval(0.02 - 3600), by: 1)
     }
 }

@@ -67,12 +67,8 @@ private struct ExerciseRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let image = entry?.image(0) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "dumbbell").foregroundStyle(Theme.secondary)
-                }
+            CatalogImage(url: entry?.imageURL(0), maxPixel: 180, fill: true) {
+                Image(systemName: "dumbbell").foregroundStyle(Theme.secondary)
             }
             .frame(width: 56, height: 44)
             .clipShape(.rect(cornerRadius: 14))

@@ -11,6 +11,11 @@ struct CoachView: View {
     @State private var working = false
     @State private var replacing: Exercise?
 
+    init() {
+        let week = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: .now)!
+        _sessions = Query(filter: Store.sessions(in: week))
+    }
+
     var body: some View {
         NavigationStack {
             Group {

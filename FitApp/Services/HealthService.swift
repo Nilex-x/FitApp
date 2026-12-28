@@ -68,27 +68,74 @@ enum HealthService {
         return duration > 0 ? duration : nil
     }
 
-    /// Ajoute au carnet de poids les pesées des 90 derniers jours encore absentes.
-    static func importWeights(into context: ModelContext) async {
-        guard isEnabled else { return }
-        let query = HKSampleQueryDescriptor(
-            predicates: [.quantitySample(
-                type: HKQuantityType(.bodyMass),
-                predicate: HKQuery.predicateForSamples(withStart: .now.addingTimeInterval(-90 * 86_400), end: nil)
-            )],
-            sortDescriptors: [SortDescriptor(\.startDate)]
-        )
-        guard let samples = try? await query.result(for: store) else { return }
-        merge(samples.map { (date: $0.startDate, kg: $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) },
-              into: context)
+    private static let anchorKey = "weightAnchor"
+    private static let importStartKey = "weightImportStart"
+
+    /// Après une restauration : la prochaine synchronisation relit tout l'historique Santé suivi.
+    static func resetWeightSync() {
+        UserDefaults.standard.removeObject(forKey: anchorKey)
     }
 
-    static func merge(_ samples: [(date: Date, kg: Double)], into context: ModelContext) {
-        var known = ((try? context.fetch(FetchDescriptor<BodyWeight>())) ?? []).map(\.date)
-        for sample in samples where !known.contains(where: { abs($0.timeIntervalSince(sample.date)) < 60 }) {
-            context.insert(BodyWeight(date: sample.date, kg: sample.kg, source: "health"))
-            known.append(sample.date)
+    /// Reporte dans le carnet les pesées ajoutées ou supprimées dans Santé depuis la dernière fois.
+    static func importWeights(into context: ModelContext) async {
+        guard isEnabled else { return }
+        let defaults = UserDefaults.standard
+        // Début fixe (90 jours avant la première synchronisation) : l'ancre vaut pour ce filtre.
+        if defaults.object(forKey: importStartKey) == nil {
+            defaults.set(Date.now.addingTimeInterval(-90 * 86_400), forKey: importStartKey)
         }
-        context.saveReporting()
+        let anchor = defaults.data(forKey: anchorKey).flatMap {
+            try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: $0)
+        }
+        let query = HKAnchoredObjectQueryDescriptor(
+            predicates: [.quantitySample(
+                type: HKQuantityType(.bodyMass),
+                predicate: HKQuery.predicateForSamples(withStart: defaults.object(forKey: importStartKey) as? Date, end: nil)
+            )],
+            anchor: anchor
+        )
+        guard let result = try? await query.result(for: store) else { return }
+        let saved = merge(
+            result.addedSamples.map {
+                WeightSample(id: $0.uuid, date: $0.startDate, kg: $0.quantity.doubleValue(for: .gramUnit(with: .kilo)))
+            },
+            deleted: result.deletedObjects.map(\.uuid),
+            into: context
+        )
+        // L'ancre n'avance que si le carnet est à jour.
+        if saved, let data = try? NSKeyedArchiver.archivedData(withRootObject: result.newAnchor, requiringSecureCoding: true) {
+            defaults.set(data, forKey: anchorKey)
+        }
+    }
+
+    struct WeightSample {
+        var id: UUID
+        var date: Date
+        var kg: Double
+    }
+
+    @discardableResult
+    static func merge(_ samples: [WeightSample], deleted: [UUID] = [], into context: ModelContext) -> Bool {
+        var weights = (try? context.fetch(FetchDescriptor<BodyWeight>())) ?? []
+        // Les suppressions d'abord : une correction dans Santé = une suppression et un ajout.
+        let removed = Set(deleted)
+        for weight in weights where weight.healthUUID.map(removed.contains) == true { context.delete(weight) }
+        weights.removeAll { $0.healthUUID.map(removed.contains) == true }
+
+        var known = Set(weights.compactMap(\.healthUUID))
+        for sample in samples where !known.contains(sample.id) {
+            let near = weights.filter { abs($0.date.timeIntervalSince(sample.date)) < 60 }
+            if let old = near.first(where: { $0.source == "health" && $0.healthUUID == nil }) {
+                // Pesée importée par une version précédente : on lui rattache son identifiant.
+                old.healthUUID = sample.id
+            } else if near.isEmpty {
+                let weight = BodyWeight(date: sample.date, kg: sample.kg, source: "health")
+                context.insert(weight)
+                weight.healthUUID = sample.id
+                weights.append(weight)
+            }
+            known.insert(sample.id)
+        }
+        return context.saveReporting()
     }
 }
