@@ -4,8 +4,8 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV4: VersionedSchema {
-    static let versionIdentifier = Schema.Version(4, 0, 0)
+enum SchemaV5: VersionedSchema {
+    static let versionIdentifier = Schema.Version(5, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
@@ -24,6 +24,8 @@ enum SchemaV4: VersionedSchema {
         var handle: String?
         var pulley: String?
         var machineID: String?
+        /// Stratégie de progression choisie. Nil : double progression.
+        var progression: String?
         @Relationship(inverse: \TemplateExercise.exercise) var templateUses: [TemplateExercise] = []
         @Relationship(inverse: \SessionExercise.exercise) var sessionUses: [SessionExercise] = []
 
@@ -95,6 +97,8 @@ enum SchemaV4: VersionedSchema {
         var restSeconds: Int
         /// Séries prévues ce jour-là. Nil pour les séances d'avant la V2.
         var plannedSets: Int?
+        /// La recommandation de charge a été écartée pour cette séance.
+        var adviceDismissed: Bool = false
         var exercise: Exercise?
         var session: WorkoutSession?
         @Relationship(deleteRule: .cascade, inverse: \SetEntry.sessionExercise)
@@ -116,6 +120,10 @@ enum SchemaV4: VersionedSchema {
         var completedAt: Date?
         var difficulty: String?
         var muscleFailure: Bool?
+        /// Une série d'échauffement ne compte ni pour la progression, ni pour le volume, ni pour les records.
+        var isWarmup: Bool = false
+        /// Répétitions en réserve, saisie détaillée facultative.
+        var rir: Int?
         var sessionExercise: SessionExercise?
 
         init(position: Int, weight: Double?, reps: Int) {
@@ -139,23 +147,25 @@ enum SchemaV4: VersionedSchema {
         }
     }
 }
-
-typealias Exercise = SchemaV4.Exercise
-typealias WorkoutTemplate = SchemaV4.WorkoutTemplate
-typealias TemplateExercise = SchemaV4.TemplateExercise
-typealias WorkoutSession = SchemaV4.WorkoutSession
-typealias SessionExercise = SchemaV4.SessionExercise
-typealias SetEntry = SchemaV4.SetEntry
-typealias BodyWeight = SchemaV4.BodyWeight
+typealias Exercise = SchemaV5.Exercise
+typealias WorkoutTemplate = SchemaV5.WorkoutTemplate
+typealias TemplateExercise = SchemaV5.TemplateExercise
+typealias WorkoutSession = SchemaV5.WorkoutSession
+typealias SessionExercise = SchemaV5.SessionExercise
+typealias SetEntry = SchemaV5.SetEntry
+typealias BodyWeight = SchemaV5.BodyWeight
 
 enum MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self] }
+    static var schemas: [any VersionedSchema.Type] {
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self]
+    }
     static var stages: [MigrationStage] {
-        // Seulement des champs facultatifs ajoutés : la migration automatique suffit.
+        // Seulement des champs facultatifs ou avec valeur par défaut ajoutés : la migration automatique suffit.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
+            .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
         ]
     }
 }
@@ -170,7 +180,9 @@ extension WorkoutSession {
 
 extension SessionExercise {
     var ordered: [SetEntry] { sets.sorted { $0.position < $1.position } }
+    /// Séries de travail faites : les échauffements sont exclus.
     var done: [PerformedSet] {
-        ordered.filter { $0.completedAt != nil }.map { PerformedSet(weight: $0.weight, reps: $0.reps, muscleFailure: $0.muscleFailure == true) }
+        ordered.filter { $0.completedAt != nil && !$0.isWarmup }
+            .map { PerformedSet(weight: $0.weight, reps: $0.reps, muscleFailure: $0.muscleFailure == true, rir: $0.rir) }
     }
 }

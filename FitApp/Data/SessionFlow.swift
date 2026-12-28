@@ -1,12 +1,23 @@
+import FitCore
 import Foundation
 
 enum SetEffort: String, CaseIterable {
     case easy = "Facile", medium = "Modéré", hard = "Difficile"
 }
 
+extension SessionExercise {
+    var workSets: [SetEntry] { ordered.filter { !$0.isWarmup } }
+}
+
+extension Exercise {
+    var strategy: ProgressionStrategy { progression.flatMap(ProgressionStrategy.init) ?? .double }
+}
+
 extension SetEntry {
+    var title: String { isWarmup ? "Échauffement" : "Série \(position + 1)" }
+
     var effortDescription: String {
-        [difficulty, muscleFailure == true ? "Échec musculaire" : nil]
+        [difficulty, rir.map { "RIR \($0)" }, muscleFailure == true ? "Échec musculaire" : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }

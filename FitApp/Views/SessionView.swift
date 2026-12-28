@@ -23,6 +23,7 @@ struct SessionView: View {
     /// Série qui a lancé le repos en cours.
     @State private var restSet: SetEntry?
     @AppStorage("quickEntry") private var quickEntry = false
+    @AppStorage("detailedRIR") private var detailedRIR = false
     @FocusState private var typing: Bool
     /// Dernière performance par clé d'exercice : lue à l'ouverture et au remplacement,
     /// pas à chaque touche.
@@ -42,8 +43,9 @@ struct SessionView: View {
                 if guided, let current = session.nextSet, let entry = current.sessionExercise {
                     ScrollView {
                         HeartRateBadge()
-                        let previous = entry.exercise.flatMap { previousByKey[$0.key]?.sets } ?? []
-                        GuidedSetView(entry: entry, set: current,
+                        let performance = entry.exercise.flatMap { previousByKey[$0.key] } ?? .init()
+                        let previous = performance.sets
+                        GuidedSetView(entry: entry, set: current, performance: performance,
                                       previous: previous.indices.contains(current.position) ? previous[current.position] : nil,
                                       upNext: upNext(after: current), quick: quickEntry,
                                       changeWeight: { changeWeight(of: current, in: entry, to: $0) },
@@ -91,6 +93,7 @@ struct SessionView: View {
                     Menu("Options", systemImage: "ellipsis.circle") {
                         Button("Organiser la séance", systemImage: "arrow.up.arrow.down") { organize() }
                         Toggle("Saisie rapide", isOn: $quickEntry)
+                        Toggle("RIR détaillé", isOn: $detailedRIR)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -142,7 +145,7 @@ struct SessionView: View {
         }
         .sheet(isPresented: $showRest) {
             RestView(upNext: session.nextSet.map { set in
-                "Ensuite · " + (set.sessionExercise?.exercise?.name ?? "") + " · Série \(set.position + 1)"
+                "Ensuite · " + (set.sessionExercise?.exercise?.name ?? "") + " · \(set.title)"
             })
         }
         .onAppear { if rest.timer != nil { showRest = true } }
@@ -237,7 +240,7 @@ struct SessionView: View {
     private func upNext(after current: SetEntry) -> String? {
         let remaining = session.rounds.joined().filter { $0.completedAt == nil && $0 !== current }
         guard let next = remaining.first, let entry = next.sessionExercise else { return "Dernière série de la séance" }
-        return "Ensuite · \(entry.exercise?.name ?? "") · Série \(next.position + 1)"
+        return "Ensuite · \(entry.exercise?.name ?? "") · \(next.title)"
     }
 
     private func undo(_ set: SetEntry) {
@@ -299,7 +302,6 @@ struct SessionView: View {
 
     private func exerciseCard(_ entry: SessionExercise) -> some View {
         let previous = entry.exercise.flatMap { previousByKey[$0.key] } ?? .init()
-        let advice = Store.advice(for: entry, performed: previous)
         return VStack(alignment: .leading, spacing: 8) {
             if entry.supersetGroup != nil {
                 Text("SUPERSET").font(.caption.bold()).foregroundStyle(Theme.accent)
@@ -310,6 +312,13 @@ struct SessionView: View {
                 Menu {
                     Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = entry.exercise }
                     Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
+                    Button("Ajouter un échauffement", systemImage: "flame") { Store.addWarmup(to: entry, in: context) }
+                    if entry.sets.contains(where: { $0.isWarmup && $0.completedAt == nil }) {
+                        Button("Retirer un échauffement", systemImage: "flame.fill") {
+                            undone = nil
+                            Store.removeWarmup(of: entry, in: context)
+                        }
+                    }
                     if Store.canRemoveSet(of: entry) {
                         Button("Retirer une série", systemImage: "minus") {
                             undone = nil
@@ -320,7 +329,7 @@ struct SessionView: View {
                     if !movable.isEmpty {
                         Menu("Changer l’ordre des séries", systemImage: "arrow.up.arrow.down") {
                             ForEach(movable) { set in
-                                Button("Avancer la série \(set.position + 1) · "
+                                Button("Avancer : \(set.title.lowercased()) · "
                                        + (set.weight.map { "\(formatWeight($0)) kg × " } ?? "") + "\(set.reps) reps") {
                                     Store.advanceSet(set, in: context)
                                 }
@@ -346,21 +355,7 @@ struct SessionView: View {
             Text("\(entry.repMin)-\(entry.repMax) reps · repos \(formatDuration(Double(entry.restSeconds))) · RIR 1-3"
                  + (entry.exercise?.equipment == "Haltères" ? " · kg par haltère" : ""))
                 .font(.caption).foregroundStyle(Theme.secondary)
-            if !previous.sets.isEmpty, !session.isDeload {
-                if case .increase(let weight, let reps) = advice {
-                    Button {
-                        for set in entry.sets where set.completedAt == nil {
-                            set.weight = weight
-                            set.reps = reps
-                        }
-                        context.saveReporting()
-                    } label: {
-                        Label("\(advice.message). Appliquer", systemImage: "arrow.up.circle.fill")
-                            .font(.subheadline)
-                            .frame(minHeight: 44)
-                    }
-                }
-            }
+            RecommendationCard(entry: entry, previous: previous)
             if !previous.sets.isEmpty {
                 let recap = previous.sets.map { set in
                     set.weight.map { "\(formatWeight($0)) kg × \(set.reps)" } ?? "\(set.reps) reps"
@@ -379,6 +374,9 @@ struct SessionView: View {
                 Text(settings).font(.caption.weight(.semibold))
             }
             ForEach(entry.ordered) { set in
+                if set.isWarmup {
+                    Label("Échauffement", systemImage: "flame").font(.caption.bold()).foregroundStyle(Theme.alert)
+                }
                 SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, asksEffort: !quickEntry, typing: $typing,
                        changeWeight: { changeWeight(of: set, in: entry, to: $0) },
                        toggle: { toggle(set, in: entry) })
@@ -395,7 +393,8 @@ struct SessionView: View {
     /// Reporte la nouvelle charge sur les séries suivantes non faites qui avaient la même.
     private func changeWeight(of set: SetEntry, in entry: SessionExercise, to weight: Double?) {
         let old = set.weight
-        for other in entry.sets where other.position > set.position && other.completedAt == nil && other.weight == old {
+        for other in entry.sets where other.position > set.position && other.completedAt == nil
+            && other.weight == old && other.isWarmup == set.isWarmup {
             other.weight = weight
         }
         set.weight = weight
@@ -461,7 +460,7 @@ private struct SetRow: View {
                     .multilineTextAlignment(.center)
                     .font(.headline.monospacedDigit()).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityLabel("Charge en kg, série \(set.position + 1)")
+                    .accessibilityLabel("Charge en kg, \(set.title.lowercased())")
                 step("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
             }
             controls {
@@ -490,7 +489,8 @@ private struct SetRow: View {
                     .frame(width: 44, height: 48)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(done ? "Série \(set.position + 1) faite" : "Valider la série \(set.position + 1)")
+            .accessibilityLabel(set.isWarmup ? (done ? "Échauffement fait" : "Valider l’échauffement")
+                                : (done ? "Série \(set.position + 1) faite" : "Valider la série \(set.position + 1)"))
             .confirmationDialog("Difficulté de la série", isPresented: $choosingEffort, titleVisibility: .visible) {
                 ForEach(SetEffort.allCases, id: \.self) { effort in
                     Button(effort.rawValue) {

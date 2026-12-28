@@ -4,7 +4,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -20,6 +20,7 @@ struct Backup: Codable {
         var equipment: String
         var increment: Double
         var note, seat, backrest, handle, pulley, machineID: String?
+        var progression: String?
     }
 
     struct TemplateData: Codable {
@@ -60,6 +61,8 @@ struct Backup: Codable {
         var difficulty: String?
         var muscleFailure: Bool?
         var completedAt: Date?
+        var isWarmup: Bool?
+        var rir: Int?
     }
 
     struct WeightData: Codable {
@@ -103,6 +106,8 @@ struct Backup: Codable {
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
         let positions = 0..<10_000
+        // Les échauffements ont des rangs négatifs.
+        let setPositions = -100..<10_000
         for template in templates {
             guard positions.contains(template.position), template.items.allSatisfy({ positions.contains($0.position) })
             else { throw Failure.invalid("position hors limites") }
@@ -117,7 +122,9 @@ struct Backup: Codable {
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
             guard positions.contains(entry.position),
-                  entry.sets.allSatisfy({ positions.contains($0.position) && (0...10_000).contains($0.reps)
+                  entry.sets.allSatisfy({ setPositions.contains($0.position) && ($0.position >= 0 || $0.isWarmup == true)
+                      && (0...10_000).contains($0.reps)
+                      && ($0.rir.map { (0...10).contains($0) } ?? true)
                       && ($0.difficulty.map { SetEffort(rawValue: $0) != nil } ?? true) })
             else { throw Failure.invalid("série hors limites") }
         }
@@ -133,6 +140,7 @@ private extension Exercise {
         handle = data.handle ?? handle
         pulley = data.pulley ?? pulley
         machineID = data.machineID ?? machineID
+        progression = data.progression ?? progression
     }
 }
 
@@ -148,7 +156,7 @@ extension Store {
             exercises: exercises.map {
                 .init(key: $0.key, name: $0.name, muscles: $0.muscles, equipment: $0.equipment, increment: $0.increment,
                       note: $0.note, seat: $0.seat, backrest: $0.backrest, handle: $0.handle,
-                      pulley: $0.pulley, machineID: $0.machineID)
+                      pulley: $0.pulley, machineID: $0.machineID, progression: $0.progression)
             },
             templates: templates.map { template in
                 .init(name: template.name, weekdays: template.weekdays, position: template.position,
@@ -173,7 +181,7 @@ extension Store {
                               sets: entry.ordered.map {
                                   .init(position: $0.position, weight: $0.weight, reps: $0.reps,
                                         difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
-                                        completedAt: $0.completedAt)
+                                        completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir)
                               })
                     }
                 )
@@ -252,6 +260,8 @@ extension Store {
                     set.difficulty = row.difficulty
                     set.muscleFailure = row.muscleFailure
                     set.completedAt = row.completedAt
+                    set.isWarmup = row.isWarmup ?? false
+                    set.rir = row.rir
                     set.sessionExercise = entry
                 }
             }
@@ -279,18 +289,23 @@ extension Store {
     static func performanceCSV(from context: ModelContext) throws -> String {
         func field(_ text: String) -> String { "\"\(text.replacingOccurrences(of: "\"", with: "\"\""))\"" }
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge;difficulte;echec_musculaire"]
+        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge;difficulte;echec_musculaire;echauffement;rir"]
         let backup = try backup(from: context)
         let names = Dictionary(uniqueKeysWithValues: backup.exercises.map { ($0.key, $0.name) })
         for session in backup.sessions {
             for entry in session.entries {
-                for (index, set) in entry.sets.filter({ $0.completedAt != nil }).enumerated() {
+                // Échauffements et séries de travail sont numérotés séparément.
+                var ranks = [false: 0, true: 0]
+                for set in entry.sets where set.completedAt != nil {
+                    let warmup = set.isWarmup == true
+                    ranks[warmup, default: 0] += 1
                     let weight = set.weight.map { "\($0)".replacingOccurrences(of: ".", with: ",") } ?? ""
                     lines.append([
                         session.startedAt.formatted(day), field(session.name),
-                        field(entry.exercise.flatMap { names[$0] } ?? ""), "\(index + 1)", weight,
+                        field(entry.exercise.flatMap { names[$0] } ?? ""), "\(ranks[warmup] ?? 1)", weight,
                         "\(set.reps)", session.isDeload ? "oui" : "non",
                         set.difficulty ?? "", set.muscleFailure.map { $0 ? "oui" : "non" } ?? "",
+                        warmup ? "oui" : "non", set.rir.map(String.init) ?? "",
                     ].joined(separator: ";"))
                 }
             }

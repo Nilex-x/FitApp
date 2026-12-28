@@ -63,7 +63,7 @@ import Testing
         let container = try filled()
         let lines = try Store.performanceCSV(from: container.mainContext).split(separator: "\r\n")
         #expect(lines.count == 3)
-        #expect(lines[1].hasSuffix(#""Push modifié";"Développé couché barre";1;62,5;6;non;Difficile;oui"#))
+        #expect(lines[1].hasSuffix(#""Push modifié";"Développé couché barre";1;62,5;6;non;Difficile;oui;non;"#))
     }
 }
 

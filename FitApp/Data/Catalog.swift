@@ -96,9 +96,9 @@ extension Store {
         context.saveReporting()
     }
 
-    typealias History = [(date: Date, sets: [PerformedSet])]
+    typealias History = [ExerciseSession]
 
-    /// Séances terminées d'un exercice avec au moins une série faite, de la plus ancienne à la plus récente.
+    /// Séances terminées d'un exercice avec au moins une série de travail, de la plus ancienne à la plus récente.
     static func history(of exercise: Exercise) -> History {
         let key = exercise.key
         let predicate = #Predicate<SessionExercise> { $0.exercise?.key == key && $0.session?.endedAt != nil }
@@ -117,13 +117,17 @@ extension Store {
         var descriptor = FetchDescriptor(predicate: predicate)
         // Charge les séries avec leurs exercices, au lieu d'une lecture par ligne.
         descriptor.relationshipKeyPathsForPrefetching = [\.sets, \.session, \.exercise]
-        var result: [String: History] = [:]
+        // Un exercice présent deux fois dans une séance n'y compte qu'une fois.
+        var result: [String: [Date: ExerciseSession]] = [:]
         for entry in (try? context.fetch(descriptor)) ?? [] {
-            guard let key = entry.exercise?.key, let date = entry.session?.startedAt else { continue }
+            guard let key = entry.exercise?.key, let session = entry.session else { continue }
             let done = entry.done
-            if !done.isEmpty { result[key, default: []].append((date: date, sets: done)) }
+            if done.isEmpty { continue }
+            result[key, default: [:]][session.startedAt, default: ExerciseSession(
+                date: session.startedAt, name: session.name, isDeload: session.isDeload, sets: []
+            )].sets += done
         }
-        return result.mapValues { $0.sorted { $0.date < $1.date } }
+        return result.mapValues { $0.values.sorted { $0.date < $1.date } }
     }
 
     /// Les séances d'un intervalle, sans charger le reste du carnet.

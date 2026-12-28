@@ -27,7 +27,7 @@ struct SummaryView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(entry.exercise?.name ?? "").font(.headline)
                             ForEach(entry.ordered.filter { $0.completedAt != nil && !$0.effortDescription.isEmpty }) { set in
-                                Text("Série \(set.position + 1) · \(set.reps) reps · \(set.effortDescription)")
+                                Text("\(set.title) · \(set.reps) reps · \(set.effortDescription)")
                                     .font(.subheadline).foregroundStyle(set.muscleFailure == true ? Theme.alert : Theme.secondary)
                             }
                             Text(advice(entry)).foregroundStyle(Theme.accent)
@@ -99,10 +99,11 @@ struct SummaryView: View {
 
     private func advice(_ entry: SessionExercise) -> String {
         if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
-        if entry.done.contains(where: \.muscleFailure) {
-            return "Échec noté · pas de hausse de charge proposée"
-        }
         // Les séries non faites comptent dans le total prévu.
-        return Store.advice(for: entry, performed: .init(sets: entry.done, plannedSets: entry.plannedSets, repMax: entry.repMax)).message
+        let recommendation = Store.recommendation(for: entry, performed: .init(
+            sets: entry.done, plannedSets: entry.plannedSets, repMin: entry.repMin, repMax: entry.repMax))
+        if recommendation.reason == .failure { return "Échec noté · pas de hausse de charge proposée" }
+        if recommendation.strategy == .manual { return "Progression manuelle" }
+        return "\(recommendation.advice.message)\n\(recommendation.explanation)"
     }
 }

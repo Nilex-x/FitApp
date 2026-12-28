@@ -109,6 +109,7 @@ private struct RecordsView: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     /// Calculés à l'ouverture, pas à chaque rafraîchissement de l'écran.
     @State private var records: [String: Records]?
+    @State private var trends: [String: Trend] = [:]
 
     var body: some View {
         let done = exercises.compactMap { exercise in records?[exercise.key].map { (exercise, $0) } }
@@ -123,7 +124,10 @@ private struct RecordsView: View {
                         ExerciseDetailView(exercise: exercise, entry: Catalog.entry(forKey: exercise.key))
                     } label: {
                         HStack {
-                            Text(exercise.name).multilineTextAlignment(.leading)
+                            VStack(alignment: .leading) {
+                                Text(exercise.name).multilineTextAlignment(.leading)
+                                if let trend = trends[exercise.key] { TrendLabel(trend: trend) }
+                            }
                             Spacer()
                             Text(records.maxWeight.map { "\(formatWeight($0)) kg" } ?? "\(records.maxReps ?? 0) reps")
                                 .font(.headline.monospacedDigit()).foregroundStyle(Theme.accent)
@@ -136,7 +140,9 @@ private struct RecordsView: View {
             .padding()
         }
         .onAppear {
-            records = Store.histories(in: context).mapValues { Records(sessions: $0.map(\.sets)) }
+            let histories = Store.histories(in: context)
+            records = histories.mapValues { Records(sessions: $0.map(\.sets)) }
+            trends = histories.compactMapValues(Trend.detect)
         }
     }
 }

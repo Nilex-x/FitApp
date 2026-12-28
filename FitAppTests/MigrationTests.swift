@@ -110,3 +110,29 @@ extension MigrationTests {
         #expect(set.sessionExercise?.exercise?.seat == nil && set.sessionExercise?.session?.note == nil)
     }
 }
+
+extension MigrationTests {
+    @Test func uneBaseV4DevientV5SansEchauffementInvente() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v4.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV4.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            let entry = SchemaV4.SessionExercise(position: 0, supersetGroup: nil, repMin: 6, repMax: 10,
+                                                 restSeconds: 90)
+            context.insert(entry)
+            let set = SchemaV4.SetEntry(position: 0, weight: 40, reps: 12)
+            context.insert(set)
+            set.completedAt = .now
+            set.sessionExercise = entry
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        let set = try #require(try context.fetch(FetchDescriptor<SetEntry>()).first)
+        #expect(set.weight == 40 && !set.isWarmup && set.rir == nil)
+        #expect(set.sessionExercise?.adviceDismissed == false)
+    }
+}

@@ -91,22 +91,13 @@ struct ExerciseDetailView: View {
     }
 
     @ViewBuilder
-    private func historySection(_ history: [(date: Date, sets: [PerformedSet])]) -> some View {
+    private func historySection(_ history: Store.History) -> some View {
         if !history.isEmpty {
-            let records = Records(sessions: history.map(\.sets))
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Records").font(.headline)
-                if let weight = records.maxWeight {
-                    record("Charge max", "\(formatWeight(weight)) kg × \(records.repsAtMaxWeight ?? 0)")
-                }
-                if let max = records.estimatedMax { record("1RM estimé", "\(formatWeight((max * 2).rounded() / 2)) kg") }
-                if let volume = records.bestSessionVolume { record("Meilleur volume", "\(formatWeight(volume)) kg") }
-                if let reps = records.maxReps { record("Reps max", "\(reps)") }
-            }
-            .card()
+            if let trend = Trend.detect(history) { TrendLabel(trend: trend).card() }
+            RecordsCard(history: history)
 
             let points = history.compactMap { item in
-                item.sets.compactMap(\.weight).max().map { (date: item.date, kg: $0) }
+                item.topWeight.map { (date: item.date, kg: $0) }
             }
             if points.count >= 2 {
                 VStack(alignment: .leading) {
@@ -123,23 +114,24 @@ struct ExerciseDetailView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Historique").font(.headline)
+                if history.count >= 2 {
+                    NavigationLink {
+                        SessionComparisonView(history: history)
+                    } label: {
+                        Label("Comparer deux séances", systemImage: "arrow.left.arrow.right")
+                            .frame(minHeight: 44)
+                    }
+                }
                 ForEach(history.reversed(), id: \.date) { item in
                     VStack(alignment: .leading) {
-                        Text(item.date, format: .dateTime.day().month().year())
-                        Text(item.sets.map { "\(formatWeight($0.weight)) × \($0.reps)" }.joined(separator: "  ·  "))
+                        Text("\(item.date.formatted(.dateTime.day().month().year())) · \(item.name)"
+                             + (item.isDeload ? " (décharge)" : ""))
+                        Text(item.sets.map(formatSet).joined(separator: "  /  "))
                             .font(.subheadline).foregroundStyle(Theme.secondary)
                     }
                 }
             }
             .card()
-        }
-    }
-
-    private func record(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(Theme.secondary)
-            Spacer()
-            Text(value).monospacedDigit()
         }
     }
 }

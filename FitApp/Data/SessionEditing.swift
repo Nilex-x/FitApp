@@ -52,7 +52,8 @@ extension Store {
 
     static func addSet(to entry: SessionExercise, in context: ModelContext) {
         let last = entry.ordered.last
-        let set = SetEntry(position: (last?.position ?? -1) + 1, weight: last?.weight,
+        // Les échauffements ont des rangs négatifs : une série de travail ne part jamais d'eux.
+        let set = SetEntry(position: (entry.workSets.last?.position ?? -1) + 1, weight: last?.weight,
                            reps: last?.reps ?? entry.repMin)
         context.insert(set)
         set.sessionExercise = entry
@@ -61,7 +62,9 @@ extension Store {
 
     /// La série non faite qui précède, avec laquelle on peut échanger.
     static func previousPending(of set: SetEntry) -> SetEntry? {
-        set.sessionExercise?.ordered.last { $0.position < set.position && $0.completedAt == nil }
+        set.sessionExercise?.ordered.last {
+            $0.position < set.position && $0.completedAt == nil && $0.isWarmup == set.isWarmup
+        }
     }
 
     /// Fait passer une série non faite avant la précédente. Les rangs sont échangés,
@@ -74,14 +77,39 @@ extension Store {
 
     /// La dernière série d'un exercice ne se retire qu'avec l'exercice, choix explicite.
     static func canRemoveSet(of entry: SessionExercise) -> Bool {
-        entry.sets.count > 1 && entry.sets.contains { $0.completedAt == nil }
+        entry.workSets.count > 1 && entry.workSets.contains { $0.completedAt == nil }
     }
 
     /// Retire la dernière série non faite. Le nombre de séries prévues ne baisse pas :
     /// en faire moins ne doit pas déclencher une hausse de charge.
     static func removeLastSet(of entry: SessionExercise, in context: ModelContext) {
-        guard canRemoveSet(of: entry), let set = entry.ordered.last(where: { $0.completedAt == nil }) else { return }
+        guard canRemoveSet(of: entry), let set = entry.workSets.last(where: { $0.completedAt == nil }) else { return }
         remove([set], from: entry, in: context)
+    }
+
+    /// Les échauffements ont des rangs négatifs : ils passent avant les séries de travail
+    /// sans les renuméroter, donc les tours de superset ne bougent pas.
+    static func addWarmup(to entry: SessionExercise, in context: ModelContext) {
+        let previous = entry.ordered.last { $0.isWarmup }
+        let reference = previous ?? entry.workSets.first
+        for set in entry.sets where set.isWarmup { set.position -= 1 }
+        // Sans échauffement précédent, on part d'environ la moitié de la charge de travail.
+        let weight = previous?.weight ?? reference?.weight.map { half($0, step: entry.exercise?.increment ?? 2.5) }
+        let set = SetEntry(position: -1, weight: weight, reps: previous?.reps ?? reference?.reps ?? entry.repMin)
+        context.insert(set)
+        set.isWarmup = true
+        set.sessionExercise = entry
+        context.saveReporting()
+    }
+
+    static func removeWarmup(of entry: SessionExercise, in context: ModelContext) {
+        guard let set = entry.ordered.last(where: { $0.isWarmup && $0.completedAt == nil }) else { return }
+        remove([set], from: entry, in: context)
+    }
+
+    /// Au moins un incrément, sans dépasser la charge de travail.
+    private static func half(_ weight: Double, step: Double) -> Double {
+        step > 0 ? min(weight, max(step, (weight / 2 / step).rounded(.down) * step)) : weight / 2
     }
 
     /// Retire ce qui reste à faire ; l'exercice disparaît si rien n'a été fait.

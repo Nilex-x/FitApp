@@ -61,7 +61,9 @@ struct TodayView: View {
                                     .frame(maxWidth: .infinity, minHeight: 46)
                                     .background(Theme.card, in: .rect(cornerRadius: 14))
                             }
-                            if let today, !today.exercises.isEmpty { plan(today) }
+                            if let today, !today.exercises.isEmpty {
+                                PlanCard(template: today, deload: deloadActive)
+                            }
                         }
                     }
                     if !history.isEmpty {
@@ -118,25 +120,6 @@ struct TodayView: View {
         }
     }
 
-    private func plan(_ template: WorkoutTemplate) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Au programme").font(.title3.bold())
-            ForEach(Array(template.ordered.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider() }
-                HStack(spacing: 12) {
-                    Text(String(format: "%02d", index + 1))
-                        .font(.caption.bold().monospacedDigit()).foregroundStyle(Theme.accent)
-                    Text(item.exercise?.name ?? "").font(.subheadline.weight(.medium))
-                    Spacer(minLength: 0)
-                    Text("\(item.sets) × \(item.repMin)–\(item.repMax)")
-                        .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-            }
-        }
-        .card()
-    }
-
     private var deloadCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Décharge proposée").font(.headline).foregroundStyle(Theme.alert)
@@ -159,5 +142,53 @@ struct TodayView: View {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         }
         open(Store.startSession(from: template, deload: deloadActive, in: context))
+    }
+}
+
+/// Le programme du jour, avec la charge conseillée avant de commencer.
+private struct PlanCard: View {
+    let template: WorkoutTemplate
+    let deload: Bool
+    /// Lus à l'affichage, pas à chaque rafraîchissement de l'écran.
+    @State private var advice: [PersistentIdentifier: String] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Au programme").font(.title3.bold())
+            ForEach(Array(template.ordered.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider() }
+                HStack(spacing: 12) {
+                    Text(String(format: "%02d", index + 1))
+                        .font(.caption.bold().monospacedDigit()).foregroundStyle(Theme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.exercise?.name ?? "").font(.subheadline.weight(.medium))
+                        if !deload, let text = advice[item.id] {
+                            Text(text).font(.caption).foregroundStyle(Theme.accent)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Text("\(item.sets) × \(item.repMin)–\(item.repMax)")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+        }
+        .card()
+        .onAppear(perform: load)
+        .onChange(of: template.persistentModelID) { load() }
+    }
+
+    private func load() {
+        var result: [PersistentIdentifier: String] = [:]
+        for item in template.ordered {
+            guard let exercise = item.exercise else { continue }
+            let previous = Store.lastPerformance(of: exercise)
+            let recommendation = Store.recommendation(
+                for: exercise, repMin: item.repMin, repMax: item.repMax, plannedSets: item.sets, performed: previous)
+            if recommendation.reason != .noWeight, recommendation.strategy != .manual {
+                result[item.id] = recommendation.advice.message
+            }
+        }
+        advice = result
     }
 }
