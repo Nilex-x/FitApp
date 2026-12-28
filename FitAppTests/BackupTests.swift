@@ -19,6 +19,8 @@ import Testing
         let session = Store.startSession(from: push, deload: false, in: context, now: Date(timeIntervalSince1970: 1000.5))
         for set in session.ordered[0].ordered.prefix(2) {
             set.weight = 62.5
+            set.difficulty = "Difficile"
+            set.muscleFailure = true
             set.completedAt = .now
         }
         try Store.finish(session, in: context)
@@ -44,6 +46,8 @@ import Testing
         let session = try #require(try context.fetch(FetchDescriptor<WorkoutSession>()).first)
         #expect(session.ordered[0].done.map(\.weight) == [62.5, 62.5])
         #expect(session.ordered[0].plannedSets == 3)
+        #expect(session.ordered[0].ordered.first?.difficulty == "Difficile")
+        #expect(session.ordered[0].ordered.first?.muscleFailure == true)
     }
 
     @Test func fichierEtrangerOuHorsLimitesRefuse() throws {
@@ -59,6 +63,21 @@ import Testing
         let container = try filled()
         let lines = try Store.performanceCSV(from: container.mainContext).split(separator: "\r\n")
         #expect(lines.count == 3)
-        #expect(lines[1].hasSuffix(#""Push modifié";"Développé couché barre";1;62,5;6;non"#))
+        #expect(lines[1].hasSuffix(#""Push modifié";"Développé couché barre";1;62,5;6;non;Difficile;oui"#))
+    }
+}
+
+extension BackupTests {
+    @Test func lectureSauvegardeV1() throws {
+        let container = try filled()
+        var backup = try Store.backup(from: container.mainContext)
+        backup.version = 1
+        for index in backup.sessions[0].entries[0].sets.indices {
+            backup.sessions[0].entries[0].sets[index].difficulty = nil
+            backup.sessions[0].entries[0].sets[index].muscleFailure = nil
+        }
+        let decoded = try Backup.decode(backup.encoded())
+        let set = try #require(decoded.sessions.first?.entries.first?.sets.first)
+        #expect(set.reps == 6 && set.difficulty == nil && set.muscleFailure == nil)
     }
 }

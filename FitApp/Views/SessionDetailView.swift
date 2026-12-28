@@ -16,9 +16,14 @@ struct SessionDetailView: View {
                 ForEach(session.ordered.filter { !$0.done.isEmpty }) { entry in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.exercise?.name ?? "").font(.headline)
-                        ForEach(Array(entry.done.enumerated()), id: \.offset) { index, set in
-                            Text("\(index + 1).  \(formatWeight(set.weight)) kg × \(set.reps)")
-                                .foregroundStyle(Theme.secondary)
+                        ForEach(entry.ordered.filter { $0.completedAt != nil }) { set in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Série \(set.position + 1) · " + (set.weight.map { "\(formatWeight($0)) kg × " } ?? "") + "\(set.reps) reps")
+                                if !set.effortDescription.isEmpty {
+                                    Text(set.effortDescription).font(.subheadline)
+                                        .foregroundStyle(set.muscleFailure == true ? Theme.alert : Theme.secondary)
+                                }
+                            }
                         }
                     }
                     .card()

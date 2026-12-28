@@ -31,16 +31,29 @@ struct LibraryView: View {
                     }
                     .listRowBackground(Theme.card)
                 }
-                Section("Bibliothèque (noms en anglais)") {
-                    ForEach(others) { entry in
-                        NavigationLink {
-                            ExerciseDetailView(exercise: nil, entry: entry)
-                        } label: {
-                            ExerciseRow(name: entry.name, detail: entry.muscles.joined(separator: ", "), entry: entry)
+                if !others.isEmpty {
+                    Section("Bibliothèque (noms en anglais)") {
+                        ForEach(others) { entry in
+                            NavigationLink {
+                                ExerciseDetailView(exercise: nil, entry: entry)
+                            } label: {
+                                ExerciseRow(name: entry.name, detail: entry.muscles.joined(separator: ", "), entry: entry)
+                            }
                         }
                     }
+                    .listRowBackground(Theme.card)
                 }
-                .listRowBackground(Theme.card)
+            }
+            .overlay {
+                if mine.isEmpty && others.isEmpty {
+                    ContentUnavailableView {
+                        Label("Aucun exercice trouvé", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Essaie aussi le nom anglais de l’exercice.")
+                    } actions: {
+                        Button("Réinitialiser la recherche") { search = ""; muscle = nil }
+                    }
+                }
             }
             .screenBackground()
             .navigationTitle("Exercices")

@@ -4,7 +4,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -55,6 +55,8 @@ struct Backup: Codable {
         var position: Int
         var weight: Double?
         var reps: Int
+        var difficulty: String?
+        var muscleFailure: Bool?
         var completedAt: Date?
     }
 
@@ -113,7 +115,8 @@ struct Backup: Codable {
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
             guard positions.contains(entry.position),
-                  entry.sets.allSatisfy({ positions.contains($0.position) && (0...10_000).contains($0.reps) })
+                  entry.sets.allSatisfy({ positions.contains($0.position) && (0...10_000).contains($0.reps)
+                      && ($0.difficulty.map { SetEffort(rawValue: $0) != nil } ?? true) })
             else { throw Failure.invalid("série hors limites") }
         }
     }
@@ -153,6 +156,7 @@ extension Store {
                               supersetGroup: entry.supersetGroup, plannedSets: entry.plannedSets,
                               sets: entry.ordered.map {
                                   .init(position: $0.position, weight: $0.weight, reps: $0.reps,
+                                        difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
                                         completedAt: $0.completedAt)
                               })
                     }
@@ -226,6 +230,8 @@ extension Store {
                 for row in value.sets {
                     let set = SetEntry(position: row.position, weight: row.weight, reps: row.reps)
                     context.insert(set)
+                    set.difficulty = row.difficulty
+                    set.muscleFailure = row.muscleFailure
                     set.completedAt = row.completedAt
                     set.sessionExercise = entry
                 }
@@ -254,7 +260,7 @@ extension Store {
     static func performanceCSV(from context: ModelContext) throws -> String {
         func field(_ text: String) -> String { "\"\(text.replacingOccurrences(of: "\"", with: "\"\""))\"" }
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge"]
+        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge;difficulte;echec_musculaire"]
         let backup = try backup(from: context)
         let names = Dictionary(uniqueKeysWithValues: backup.exercises.map { ($0.key, $0.name) })
         for session in backup.sessions {
@@ -265,6 +271,7 @@ extension Store {
                         session.startedAt.formatted(day), field(session.name),
                         field(entry.exercise.flatMap { names[$0] } ?? ""), "\(index + 1)", weight,
                         "\(set.reps)", session.isDeload ? "oui" : "non",
+                        set.difficulty ?? "", set.muscleFailure.map { $0 ? "oui" : "non" } ?? "",
                     ].joined(separator: ";"))
                 }
             }

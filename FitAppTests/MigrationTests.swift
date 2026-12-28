@@ -47,3 +47,31 @@ import Testing
         #expect(weight.kg == 70 && weight.healthUUID == nil)
     }
 }
+
+extension MigrationTests {
+    @Test func uneSerieV2ResteSansRessentiInvente() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v2.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV2.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            let entry = SchemaV2.SessionExercise(position: 0, supersetGroup: nil, repMin: 6,
+                                                repMax: 10, restSeconds: 90)
+            entry.plannedSets = 3
+            context.insert(entry)
+            let set = SchemaV2.SetEntry(position: 0, weight: 55, reps: 7)
+            context.insert(set)
+            set.completedAt = .now
+            set.sessionExercise = entry
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        let set = try #require(try context.fetch(FetchDescriptor<SetEntry>()).first)
+        #expect(set.sessionExercise?.plannedSets == 3)
+        #expect(set.reps == 7 && set.weight == 55 && set.completedAt != nil)
+        #expect(set.difficulty == nil && set.muscleFailure == nil)
+    }
+}

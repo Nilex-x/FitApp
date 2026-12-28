@@ -15,11 +15,21 @@ struct SummaryView: View {
                 if entries.isEmpty {
                     Text("Aucune série validée : la séance ne sera pas enregistrée.").card()
                 } else {
-                    Text("\(formatSetCount(entries.reduce(0) { $0 + $1.done.count })) · \(Int(Date.now.timeIntervalSince(session.startedAt) / 60)) min")
-                        .font(.title3.bold()).card()
+                    let count = entries.reduce(0) { $0 + $1.done.count }
+                    let minutes = max(0, Int(Date.now.timeIntervalSince(session.startedAt) / 60))
+                    WorkoutBanner(title: session.name, subtitle: "\(formatSetCount(count)) · \(minutes == 0 ? "< 1" : String(minutes)) min") {
+                        Label("\(entries.count) exercice\(entries.count > 1 ? "s" : "") réalisé\(entries.count > 1 ? "s" : "")", systemImage: "checkmark.circle.fill")
+                            .font(.headline).foregroundStyle(Theme.accent)
+                    }
+                    Text("Pour la prochaine séance")
+                        .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(entries) { entry in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(entry.exercise?.name ?? "").font(.headline)
+                            ForEach(entry.ordered.filter { $0.completedAt != nil && !$0.effortDescription.isEmpty }) { set in
+                                Text("Série \(set.position + 1) · \(set.reps) reps · \(set.effortDescription)")
+                                    .font(.subheadline).foregroundStyle(set.muscleFailure == true ? Theme.alert : Theme.secondary)
+                            }
                             Text(advice(entry)).foregroundStyle(Theme.accent)
                         }
                         .card()
@@ -41,11 +51,14 @@ struct SummaryView: View {
                     }
                     .card()
                 }
-                PrimaryButton(title: entries.isEmpty ? "Fermer" : "Enregistrer") {
-                    if entries.isEmpty { discard() } else { record() }
-                }
             }
             .padding()
+        }
+        .safeAreaInset(edge: .bottom) {
+            PrimaryButton(title: entries.isEmpty ? "Fermer" : "Enregistrer") {
+                if entries.isEmpty { discard() } else { record() }
+            }
+            .padding().background(.ultraThinMaterial)
         }
         .screenBackground()
         .navigationTitle("Bilan")
@@ -78,6 +91,9 @@ struct SummaryView: View {
 
     private func advice(_ entry: SessionExercise) -> String {
         if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
+        if entry.done.contains(where: \.muscleFailure) {
+            return "Échec noté · pas de hausse de charge proposée"
+        }
         // Les séries non faites comptent dans le total prévu.
         return Store.advice(for: entry, performed: .init(sets: entry.done, plannedSets: entry.plannedSets, repMax: entry.repMax)).message
     }

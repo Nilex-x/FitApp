@@ -4,8 +4,8 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV2: VersionedSchema {
-    static let versionIdentifier = Schema.Version(2, 0, 0)
+enum SchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
@@ -106,6 +106,8 @@ enum SchemaV2: VersionedSchema {
         var weight: Double?
         var reps: Int
         var completedAt: Date?
+        var difficulty: String?
+        var muscleFailure: Bool?
         var sessionExercise: SessionExercise?
 
         init(position: Int, weight: Double?, reps: Int) {
@@ -130,19 +132,22 @@ enum SchemaV2: VersionedSchema {
     }
 }
 
-typealias Exercise = SchemaV2.Exercise
-typealias WorkoutTemplate = SchemaV2.WorkoutTemplate
-typealias TemplateExercise = SchemaV2.TemplateExercise
-typealias WorkoutSession = SchemaV2.WorkoutSession
-typealias SessionExercise = SchemaV2.SessionExercise
-typealias SetEntry = SchemaV2.SetEntry
-typealias BodyWeight = SchemaV2.BodyWeight
+typealias Exercise = SchemaV3.Exercise
+typealias WorkoutTemplate = SchemaV3.WorkoutTemplate
+typealias TemplateExercise = SchemaV3.TemplateExercise
+typealias WorkoutSession = SchemaV3.WorkoutSession
+typealias SessionExercise = SchemaV3.SessionExercise
+typealias SetEntry = SchemaV3.SetEntry
+typealias BodyWeight = SchemaV3.BodyWeight
 
 enum MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ajoutés : la migration automatique suffit.
-        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+        [
+            .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
+            .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+        ]
     }
 }
 
@@ -157,6 +162,6 @@ extension WorkoutSession {
 extension SessionExercise {
     var ordered: [SetEntry] { sets.sorted { $0.position < $1.position } }
     var done: [PerformedSet] {
-        ordered.filter { $0.completedAt != nil }.map { PerformedSet(weight: $0.weight, reps: $0.reps) }
+        ordered.filter { $0.completedAt != nil }.map { PerformedSet(weight: $0.weight, reps: $0.reps, muscleFailure: $0.muscleFailure == true) }
     }
 }

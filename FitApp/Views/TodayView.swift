@@ -30,11 +30,10 @@ struct TodayView: View {
                 // Paresseux : seules les lignes du carnet visibles sont construites.
                 LazyVStack(spacing: 14) {
                     if let openSession {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Séance en cours : \(openSession.name)").font(.headline)
+                        WorkoutBanner(title: openSession.name, subtitle: "Séance en cours") {
+                            SessionProgress(session: openSession)
                             PrimaryButton(title: "Reprendre") { open(openSession) }
                         }
-                        .card()
                     } else {
                         if deloadDue { deloadCard }
                         if deloadActive {
@@ -42,14 +41,27 @@ struct TodayView: View {
                                 .foregroundStyle(Theme.alert)
                                 .card()
                         }
-                        if let today { todayCard(today) } else { Text("Repos aujourd'hui.").font(.title2.bold()).card() }
-                        Menu {
-                            ForEach(templates) { template in
-                                Button(template.name) { start(template) }
+                        if templates.isEmpty {
+                            ContentUnavailableView("Aucun programme", systemImage: "calendar.badge.plus",
+                                description: Text("Crée une séance dans l’onglet Programmes."))
+                        } else {
+                            if let today {
+                                todayCard(today)
+                            } else {
+                                Label("Repos aujourd’hui", systemImage: "moon.stars.fill")
+                                    .font(.title2.bold()).card()
                             }
-                        } label: {
-                            Label("Faire une autre séance", systemImage: "arrow.triangle.swap")
-                                .frame(minHeight: 44)
+                            Menu {
+                                ForEach(templates) { template in
+                                    Button(template.name) { start(template) }.disabled(template.exercises.isEmpty)
+                                }
+                            } label: {
+                                Label("Faire une autre séance", systemImage: "arrow.triangle.swap")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity, minHeight: 46)
+                                    .background(Theme.card, in: .rect(cornerRadius: 14))
+                            }
+                            if let today, !today.exercises.isEmpty { plan(today) }
                         }
                     }
                     if !history.isEmpty {
@@ -67,6 +79,7 @@ struct TodayView: View {
                                     Spacer()
                                     Text(formatSetCount(session.ordered.reduce(0) { $0 + $1.done.count }))
                                         .foregroundStyle(Theme.secondary)
+                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.secondary)
                                 }
                                 .card()
                             }
@@ -94,16 +107,32 @@ struct TodayView: View {
     }
 
     private func todayCard(_ template: WorkoutTemplate) -> some View {
+        let count = template.exercises.count
+        return WorkoutBanner(title: template.name,
+                             subtitle: "\(count) exercice\(count > 1 ? "s" : "") · \(formatSetCount(template.exercises.reduce(0) { $0 + $1.sets }))") {
+            if count > 0 {
+                PrimaryButton(title: "Commencer") { start(template) }
+            } else {
+                Text("Ajoute un exercice dans Programmes pour commencer.")
+            }
+        }
+    }
+
+    private func plan(_ template: WorkoutTemplate) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(template.name).font(.title.bold())
-            ForEach(template.ordered) { item in
-                HStack {
-                    Text(item.exercise?.name ?? "")
-                    Spacer()
-                    Text("\(item.sets)×\(item.repMin)-\(item.repMax)").foregroundStyle(Theme.secondary)
+            Text("Au programme").font(.title3.bold())
+            ForEach(Array(template.ordered.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider() }
+                HStack(spacing: 12) {
+                    Text(String(format: "%02d", index + 1))
+                        .font(.caption.bold().monospacedDigit()).foregroundStyle(Theme.accent)
+                    Text(item.exercise?.name ?? "").font(.subheadline.weight(.medium))
+                    Spacer(minLength: 0)
+                    Text("\(item.sets) × \(item.repMin)–\(item.repMax)")
+                        .font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
-            PrimaryButton(title: "Commencer") { start(template) }
         }
         .card()
     }

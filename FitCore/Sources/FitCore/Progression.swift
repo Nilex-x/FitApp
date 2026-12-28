@@ -2,7 +2,9 @@
 public struct PerformedSet: Equatable, Sendable {
     public var weight: Double?
     public var reps: Int
-    public init(weight: Double?, reps: Int) {
+    public var muscleFailure: Bool
+    public init(weight: Double?, reps: Int, muscleFailure: Bool = false) {
+        self.muscleFailure = muscleFailure
         self.weight = weight
         self.reps = reps
     }
@@ -25,6 +27,7 @@ public enum Progression {
         sets: [PerformedSet], plannedSets: Int, repMax: Int, repMin: Int, increment: Double
     ) -> LoadAdvice {
         guard let top = sets.compactMap(\.weight).max() else { return .keep(weight: nil) }
+        guard !sets.contains(where: \.muscleFailure) else { return .keep(weight: top) }
         let successful = sets.filter { $0.weight == top && $0.reps >= repMax }
         guard plannedSets > 0, successful.count >= plannedSets else { return .keep(weight: top) }
         return .increase(weight: top + increment, reps: repMin)

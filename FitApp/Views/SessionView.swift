@@ -7,6 +7,8 @@ struct SessionView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var rest = RestController.shared
+    @State private var guided = true
+    @State private var transitioning = false
     @State private var showRest = false
     @State private var showSummary = false
     @State private var confirmAbandon = false
@@ -19,18 +21,45 @@ struct SessionView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    HeartRateBadge().frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(session.ordered) { entry in exerciseCard(entry) }
-                    PrimaryButton(title: "Terminer la séance") {
-                        Task { await rest.stop() }
-                        showSummary = true
-                    }
+            VStack(spacing: 0) {
+                SessionProgress(session: session)
+                    .padding(.horizontal).padding(.vertical, 10)
+                Picker("Mode de séance", selection: $guided) {
+                    Text("Guidé").tag(true)
+                    Text("Liste").tag(false)
                 }
-                .padding()
+                .pickerStyle(.segmented).padding(.horizontal)
+                if guided, let current = session.nextSet, let entry = current.sessionExercise {
+                    ScrollView {
+                        HeartRateBadge()
+                        let previous = entry.exercise.flatMap { previousByKey[$0.key]?.sets } ?? []
+                        GuidedSetView(entry: entry, set: current,
+                                      previous: previous.indices.contains(current.position) ? previous[current.position] : nil,
+                                      changeWeight: { changeWeight(of: current, in: entry, to: $0) },
+                                      complete: { toggle(current, in: entry) }, editing: $typing)
+                            .disabled(transitioning || rest.timer != nil)
+                        Button("Terminer la séance") {
+                            Task { await rest.stop() }
+                            showSummary = true
+                        }.frame(minHeight: 44)
+                    }
+                    .id(current.id)
+                    .scrollDismissesKeyboard(.interactively)
+                } else {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            HeartRateBadge().frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(session.ordered) { entry in exerciseCard(entry) }
+                            PrimaryButton(title: "Terminer la séance") {
+                                Task { await rest.stop() }
+                                showSummary = true
+                            }
+                        }
+                        .padding(.vertical).padding(.horizontal, 10)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
             .screenBackground()
             .navigationTitle(session.isDeload ? "\(session.name) (décharge)" : session.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -39,16 +68,20 @@ struct SessionView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Abandonner", systemImage: "trash", role: .destructive) { confirmAbandon = true }
                 }
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("OK") { typing = false }
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     if rest.timer != nil { restBar }
-                    // Masqué pendant la saisie pour laisser voir les séries.
-                    if !typing { MiniPlayerView().padding(.horizontal) }
+                    if typing {
+                        HStack {
+                            Spacer()
+                            Button("OK") { typing = false }
+                                .font(.headline).frame(minWidth: 56, minHeight: 44)
+                        }
+                        .padding(.horizontal).background(.bar)
+                    } else {
+                        MiniPlayerView().padding(.horizontal)
+                    }
                 }
             }
             .confirmationDialog("Abandonner la séance ? Les séries saisies seront perdues.",
@@ -64,7 +97,17 @@ struct SessionView: View {
                 SummaryView(session: session) { dismiss() }
             }
         }
-        .sheet(isPresented: $showRest) { RestView() }
+        .sheet(isPresented: $showRest) {
+            RestView(upNext: session.nextSet.map { set in
+                "Ensuite · " + (set.sessionExercise?.exercise?.name ?? "") + " · Série \(set.position + 1)"
+            })
+        }
+        .onAppear { if rest.timer != nil { showRest = true } }
+        .task(id: rest.timer) {
+            guard let timer = rest.timer, !timer.isPaused else { return }
+            do { try await Task.sleep(for: .seconds(timer.remaining(at: .now))) } catch { return }
+            if rest.timer == timer { await rest.clearIfFinished() }
+        }
         .sheet(item: $replacing) { entry in
             if let exercise = entry.exercise {
                 ReplacementView(exercise: exercise) { Store.replace(entry, with: $0, in: context) }
@@ -135,10 +178,29 @@ struct SessionView: View {
                     }
                 }
             }
+            if !previous.sets.isEmpty {
+                let recap = previous.sets.map { set in
+                    set.weight.map { "\(formatWeight($0)) kg × \(set.reps)" } ?? "\(set.reps) reps"
+                }
+                Text("Dernière fois · " + recap.joined(separator: "  /  "))
+                    .font(.caption).foregroundStyle(Theme.secondary)
+            }
+            HStack(spacing: 8) {
+                Text("Charge (kg)").frame(maxWidth: .infinity)
+                Text("Répétitions").frame(width: 118)
+                Color.clear.frame(width: 44, height: 1)
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(Theme.secondary)
             ForEach(entry.ordered) { set in
                 SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, typing: $typing,
                        changeWeight: { changeWeight(of: set, in: entry, to: $0) },
                        toggle: { toggle(set, in: entry) })
+                if set.completedAt != nil {
+                    DisclosureGroup(set.effortDescription.isEmpty ? "Noter la difficulté" : set.effortDescription) {
+                        EffortEditor(set: set)
+                    }.font(.subheadline)
+                }
             }
         }
         .card()
@@ -155,27 +217,32 @@ struct SessionView: View {
     }
 
     private func toggle(_ set: SetEntry, in entry: SessionExercise) {
+        guard !transitioning else { return }
         typing = false
         if set.completedAt != nil {
             set.completedAt = nil
+            set.difficulty = nil
+            set.muscleFailure = nil
             context.saveReporting()
             return
         }
+        if set.difficulty != nil && set.muscleFailure == nil { set.muscleFailure = false }
         set.completedAt = .now
-        context.saveReporting()
+        guard context.saveReporting() else {
+            set.completedAt = nil
+            return
+        }
         validations += 1
-        let entries = session.ordered
-        guard let index = entries.firstIndex(where: { $0 === entry }),
-              Superset.startsRest(afterExercise: index, setIndex: set.position,
-                                  groups: entries.map(\.supersetGroup), setCounts: entries.map { ($0.sets.map(\.position).max() ?? -1) + 1 })
-        else { return }
-        // Pas de repos après la toute dernière série.
-        guard entry.restSeconds > 0,
-              entries.contains(where: { $0.sets.contains { $0.completedAt == nil } })
-        else { return }
+        guard session.nextSet != nil else {
+            if guided { guided = false; showSummary = true }
+            return
+        }
+        guard entry.restSeconds > 0, session.needsRest(after: set) else { return }
+        transitioning = true
         Task {
             await rest.start(duration: entry.restSeconds, exerciseName: entry.exercise?.name ?? "")
-            showRest = true
+            transitioning = false
+            showRest = rest.timer != nil
         }
     }
 }
@@ -189,36 +256,46 @@ private struct SetRow: View {
 
     var body: some View {
         let done = set.completedAt != nil
-        HStack(spacing: 4) {
-            step("minus", "Moins lourd") { changeWeight(set.weight.map { max(0, $0 - increment) }) }
-            TextField("kg", value: Binding(get: { set.weight }, set: { changeWeight($0) }),
-                      format: .number.locale(Locale(identifier: "fr_FR")))
-                .keyboardType(.decimalPad)
-                .focused(typing)
-                .multilineTextAlignment(.center)
-                .font(.title3.bold().monospacedDigit())
-                .frame(minWidth: 50, minHeight: 44)
-            step("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
-            Spacer(minLength: 4)
-            step("minus", "Une rep de moins") { set.reps = max(0, set.reps - 1) }
-            Text("\(set.reps)").font(.title3.bold().monospacedDigit()).frame(minWidth: 30)
-            step("plus", "Une rep de plus") { set.reps += 1 }
-            Spacer(minLength: 4)
+        HStack(spacing: 8) {
+            controls {
+                step("minus", "Moins lourd") { changeWeight(set.weight.map { max(0, $0 - increment) }) }
+                TextField("kg", value: Binding(get: { set.weight }, set: { changeWeight($0) }),
+                          format: .number.locale(Locale(identifier: "fr_FR")))
+                    .keyboardType(.decimalPad)
+                    .focused(typing)
+                    .multilineTextAlignment(.center)
+                    .font(.headline.monospacedDigit()).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityLabel("Charge en kg, série \(set.position + 1)")
+                step("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
+            }
+            controls {
+                step("minus", "Une rep de moins") { set.reps = max(0, set.reps - 1) }
+                Text("\(set.reps)").font(.headline.monospacedDigit()).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                step("plus", "Une rep de plus") { set.reps += 1 }
+            }
+            .frame(width: 118)
             Button(action: toggle) {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 34))
                     .foregroundStyle(done ? Theme.accent : Theme.secondary)
-                    .frame(width: 48, height: 48)
+                    .frame(width: 44, height: 48)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(done ? "Série \(set.position + 1) faite" : "Valider la série \(set.position + 1)")
         }
-        .opacity(done ? 0.6 : 1)
+    }
+
+    private func controls<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 0) { content() }
+            .frame(maxWidth: .infinity)
+            .background(set.completedAt == nil ? Theme.background : Theme.accent.opacity(0.10),
+                        in: .rect(cornerRadius: 13))
     }
 
     private func step(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).frame(width: 44, height: 44).contentShape(.rect)
+            Image(systemName: icon).font(.subheadline.bold()).frame(width: 44, height: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.secondary)

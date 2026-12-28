@@ -75,8 +75,13 @@ private struct WeekTotals: View {
     var body: some View {
         let totals = Store.weeklyVolume(sessions, week: week)
         let muscles = Volume.tracked + totals.keys.filter { !Volume.tracked.contains($0) }.sorted()
-        ForEach(muscles, id: \.self) { muscle in
-            row(muscle, totals[muscle] ?? 0, tracked: Volume.tracked.contains(muscle))
+        if sessions.isEmpty {
+            ContentUnavailableView("Aucune séance cette semaine", systemImage: "chart.bar",
+                description: Text("Les séries validées apparaîtront ici une fois ta séance enregistrée."))
+        } else {
+            ForEach(muscles, id: \.self) { muscle in
+                row(muscle, totals[muscle] ?? 0, tracked: Volume.tracked.contains(muscle))
+            }
         }
     }
 
@@ -110,7 +115,8 @@ private struct RecordsView: View {
         ScrollView {
             LazyVStack(spacing: 10) {
                 if records?.isEmpty == true {
-                    Text("Termine une séance pour voir tes records.").card()
+                    ContentUnavailableView("Aucun record", systemImage: "trophy",
+                        description: Text("Termine une séance pour voir tes records."))
                 }
                 ForEach(done, id: \.0.key) { exercise, records in
                     NavigationLink {

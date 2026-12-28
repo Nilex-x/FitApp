@@ -124,3 +124,44 @@ import Testing
         #expect(Store.advice(for: bench, performed: Store.lastPerformance(of: bench.exercise!)) == .keep(weight: 60))
     }
 }
+
+extension StoreTests {
+    @Test func ordreDesToursEtFinSansRepos() throws {
+        let session = Store.startSession(from: try templates()[0], deload: false, in: context)
+        let a = session.ordered[0], b = session.ordered[1]
+        a.supersetGroup = 99
+        b.supersetGroup = 99
+        #expect(session.nextSet === a.ordered[0])
+        a.ordered[0].completedAt = .now
+        #expect(session.nextSet === b.ordered[0])
+        #expect(!session.needsRest(after: a.ordered[0]))
+        b.ordered[0].completedAt = .now
+        #expect(session.needsRest(after: b.ordered[0]))
+        #expect(session.nextSet === a.ordered[1])
+        for set in session.rounds.joined() { set.completedAt = .now }
+        #expect(session.nextSet == nil)
+        let final = try #require(session.rounds.last?.last)
+        #expect(!session.needsRest(after: final))
+    }
+
+    @Test func echecConserveSansAugmentation() throws {
+        let push = try templates()[0]
+        let session = Store.startSession(from: push, deload: false, in: context)
+        let entry = session.ordered[0]
+        for set in entry.sets {
+            set.reps = entry.repMax
+            set.weight = 60
+            set.completedAt = .now
+        }
+        let last = try #require(entry.ordered.last)
+        last.difficulty = "Difficile"
+        last.muscleFailure = true
+        try Store.finish(session, in: context)
+        let exercise = try #require(entry.exercise)
+        let saved = Store.lastPerformance(of: exercise)
+        #expect(saved.sets.last?.muscleFailure == true)
+        #expect(Store.advice(for: entry, performed: saved) == .keep(weight: 60))
+        let next = Store.startSession(from: push, deload: false, in: context)
+        #expect(next.ordered[0].sets.allSatisfy { $0.difficulty == nil && $0.muscleFailure == nil })
+    }
+}

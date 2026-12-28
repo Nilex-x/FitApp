@@ -7,7 +7,7 @@ enum Store {
     /// `url` sert aux tests qui écrivent sur disque.
     static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: SchemaV2.self),
+            for: Schema(versionedSchema: SchemaV3.self),
             migrationPlan: MigrationPlan.self,
             configurations: url.map { ModelConfiguration(url: $0) }
                 ?? ModelConfiguration(isStoredInMemoryOnly: inMemory)
