@@ -4,12 +4,12 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV6: VersionedSchema {
-    static let versionIdentifier = Schema.Version(6, 0, 0)
+enum SchemaV7: VersionedSchema {
+    static let versionIdentifier = Schema.Version(7, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self,
-         MuscleGoal.self, PlannedDay.self]
+         MuscleGoal.self, PlannedDay.self, Program.self]
     }
 
     @Model final class Exercise {
@@ -43,6 +43,7 @@ enum SchemaV6: VersionedSchema {
         var name: String
         /// Identifiant stable, attribué à la première séance lancée.
         var uid: UUID?
+        var program: Program?
         var weekdays: [Int]
         var position: Int
         @Relationship(deleteRule: .cascade, inverse: \TemplateExercise.template)
@@ -62,6 +63,8 @@ enum SchemaV6: VersionedSchema {
         var repMax: Int
         var restSeconds: Int
         var supersetGroup: Int?
+        /// Type de série. Nil : normale.
+        var kind: String?
         var exercise: Exercise?
         var template: WorkoutTemplate?
 
@@ -84,6 +87,8 @@ enum SchemaV6: VersionedSchema {
         var note: String?
         /// Programme d'origine. Nil pour les séances d'avant la V1.3.
         var templateID: UUID?
+        /// Semaine du cycle (à partir de 1) le jour de la séance. Nil hors cycle.
+        var cycleWeek: Int?
         @Relationship(deleteRule: .cascade, inverse: \SessionExercise.session)
         var exercises: [SessionExercise] = []
 
@@ -104,6 +109,8 @@ enum SchemaV6: VersionedSchema {
         var plannedSets: Int?
         /// La recommandation de charge a été écartée pour cette séance.
         var adviceDismissed: Bool = false
+        /// Pourcentage de charge ajouté par le cycle ce jour-là.
+        var cycleLoad: Double = 0
         var exercise: Exercise?
         var session: WorkoutSession?
         @Relationship(deleteRule: .cascade, inverse: \SetEntry.sessionExercise)
@@ -129,6 +136,8 @@ enum SchemaV6: VersionedSchema {
         var isWarmup: Bool = false
         /// Répétitions en réserve, saisie détaillée facultative.
         var rir: Int?
+        /// Type de série. Nil : normale.
+        var kind: String?
         var sessionExercise: SessionExercise?
 
         init(position: Int, weight: Double?, reps: Int) {
@@ -176,21 +185,42 @@ enum SchemaV6: VersionedSchema {
             self.workout = workout
         }
     }
+
+    /// Un ensemble de séances, avec son cycle éventuel. Un seul est actif.
+    @Model final class Program {
+        @Attribute(.unique) var uid: UUID
+        var name: String
+        var position: Int
+        var isActive: Bool = false
+        var isArchived: Bool = false
+        /// Semaines du cycle, en JSON. Nil : pas de cycle.
+        var cycleData: Data?
+        var cycleStart: Date?
+        @Relationship(deleteRule: .cascade, inverse: \WorkoutTemplate.program)
+        var templates: [WorkoutTemplate] = []
+
+        init(uid: UUID = UUID(), name: String, position: Int) {
+            self.uid = uid
+            self.name = name
+            self.position = position
+        }
+    }
 }
 
-typealias Exercise = SchemaV6.Exercise
-typealias WorkoutTemplate = SchemaV6.WorkoutTemplate
-typealias TemplateExercise = SchemaV6.TemplateExercise
-typealias WorkoutSession = SchemaV6.WorkoutSession
-typealias SessionExercise = SchemaV6.SessionExercise
-typealias SetEntry = SchemaV6.SetEntry
-typealias BodyWeight = SchemaV6.BodyWeight
-typealias MuscleGoal = SchemaV6.MuscleGoal
-typealias PlannedDay = SchemaV6.PlannedDay
+typealias Exercise = SchemaV7.Exercise
+typealias WorkoutTemplate = SchemaV7.WorkoutTemplate
+typealias TemplateExercise = SchemaV7.TemplateExercise
+typealias WorkoutSession = SchemaV7.WorkoutSession
+typealias SessionExercise = SchemaV7.SessionExercise
+typealias SetEntry = SchemaV7.SetEntry
+typealias BodyWeight = SchemaV7.BodyWeight
+typealias MuscleGoal = SchemaV7.MuscleGoal
+typealias PlannedDay = SchemaV7.PlannedDay
+typealias Program = SchemaV7.Program
 
 enum MigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self]
     }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ou avec valeur par défaut ajoutés : la migration automatique suffit.
@@ -200,6 +230,7 @@ enum MigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
+            .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
         ]
     }
 }
@@ -217,6 +248,17 @@ extension SessionExercise {
     /// Séries de travail faites : les échauffements sont exclus.
     var done: [PerformedSet] {
         ordered.filter { $0.completedAt != nil && !$0.isWarmup }
-            .map { PerformedSet(weight: $0.weight, reps: $0.reps, muscleFailure: $0.muscleFailure == true, rir: $0.rir) }
+            .map { PerformedSet(weight: $0.weight, reps: $0.reps, muscleFailure: $0.muscleFailure == true,
+                                rir: $0.rir, kind: $0.setKind) }
+    }
+
+    /// Les séries qui jugent la progression, ramenées à la charge de référence du cycle.
+    var reference: [PerformedSet] {
+        let step = exercise?.increment ?? 2.5
+        return done.filter(\.kind.countsForProgression).map { set in
+            var set = set
+            set.weight = set.weight.map { CycleWeek.reference(of: $0, load: cycleLoad, step: step) }
+            return set
+        }
     }
 }

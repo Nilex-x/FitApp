@@ -280,7 +280,8 @@ struct MuscleChartView: View {
 struct GoalsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
+    @Query(sort: \WorkoutTemplate.position) private var allTemplates: [WorkoutTemplate]
+    private var templates: [WorkoutTemplate] { allTemplates.active }
     @State private var goals: [String: Goal] = [:]
 
     var body: some View {

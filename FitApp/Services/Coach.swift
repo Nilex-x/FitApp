@@ -23,6 +23,7 @@ enum Coach {
     static func candidates(muscle: String, excluding id: String?, equipment: String, limit: Int = 12) -> [CatalogEntry] {
         let all = Catalog.entries.filter { entry in
             entry.id != id && entry.category == "strength" && entry.muscles.first == muscle
+                && Equipment.allows(entry.equipmentName)
                 && (equipment == "Tous" || entry.equipmentName == equipment)
         }
         // Les mouvements les plus courants ont souvent les noms les plus courts.
@@ -142,6 +143,7 @@ extension Store {
             target = SessionExercise(position: entry.position + 1, supersetGroup: entry.supersetGroup,
                                      repMin: entry.repMin, repMax: entry.repMax, restSeconds: entry.restSeconds)
             context.insert(target)
+            target.cycleLoad = entry.cycleLoad
             target.session = session
             // L'exercice remplacé garde son objectif : interrompu, il ne fait pas monter la charge.
             target.plannedSets = remaining.count { !$0.isWarmup }
@@ -150,7 +152,9 @@ extension Store {
         target.adviceDismissed = false
         for set in remaining {
             // La charge d'échauffement de l'ancien exercice ne vaut pas pour le nouveau.
-            set.weight = set.isWarmup ? nil : values[set.position].weight
+            set.weight = set.isWarmup ? nil : values[set.position].weight.map {
+                CycleWeek(load: target.cycleLoad).apply(to: $0, step: exercise.increment)
+            }
             if !set.isWarmup { set.reps = values[set.position].reps }
             set.sessionExercise = target
         }

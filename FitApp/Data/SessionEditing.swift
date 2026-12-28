@@ -56,7 +56,15 @@ extension Store {
         let set = SetEntry(position: (entry.workSets.last?.position ?? -1) + 1, weight: last?.weight,
                            reps: last?.reps ?? entry.repMin)
         context.insert(set)
+        // Isométrie et unilatéral se prolongent ; un dropset ne se répète pas tout seul.
+        if let kind = entry.workSets.last?.setKind, kind == .isometric || kind == .unilateral { set.kind = kind.rawValue }
         set.sessionExercise = entry
+        context.saveReporting()
+    }
+
+    static func setKind(_ kind: SetKind, of set: SetEntry, in context: ModelContext) {
+        guard !set.isWarmup else { return }
+        set.kind = kind == .normal ? nil : kind.rawValue
         context.saveReporting()
     }
 

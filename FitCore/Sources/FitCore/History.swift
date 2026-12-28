@@ -14,12 +14,14 @@ public struct ExerciseSession: Equatable, Sendable {
         self.sets = sets
     }
 
-    public var topWeight: Double? { sets.compactMap(\.weight).max() }
-    public var totalReps: Int { sets.reduce(0) { $0 + $1.reps } }
-    public var volume: Double { sets.reduce(0) { $0 + ($1.weight ?? 0) * Double($1.reps) } }
+    /// Les séries comparables d'une séance à l'autre.
+    public var recordSets: [PerformedSet] { sets.filter(\.kind.countsForRecords) }
+    public var topWeight: Double? { recordSets.compactMap(\.weight).max() }
+    public var totalReps: Int { sets.reduce(0) { $0 + $1.countedReps } }
+    public var volume: Double { sets.reduce(0) { $0 + $1.tonnage } }
     /// 1RM estimé (formule d'Epley), sur la meilleure série.
     public var estimatedMax: Double? {
-        sets.filter { $0.reps > 0 }.compactMap { set in set.weight.map { $0 * (1 + Double(set.reps) / 30) } }.max()
+        recordSets.filter { $0.reps > 0 }.compactMap { set in set.weight.map { $0 * (1 + Double(set.reps) / 30) } }.max()
     }
 }
 
@@ -40,7 +42,7 @@ public struct PersonalRecord: Equatable, Sendable {
             best[kind] = (score, PersonalRecord(kind: kind, set: set, session: session))
         }
         for session in ordered {
-            for set in session.sets where set.reps > 0 {
+            for set in session.recordSets where set.reps > 0 {
                 if let weight = set.weight { offer(.weight, (weight, Double(set.reps)), set, session) }
                 offer(.reps, (Double(set.reps), set.weight ?? 0), set, session)
             }
@@ -63,7 +65,7 @@ public enum Trend: Equatable, Sendable {
         let ordered = sessions.filter { !$0.isDeload && !$0.sets.isEmpty }.sorted { $0.date < $1.date }
         let weighted = ordered.last?.topWeight != nil
         let values = ordered.compactMap { session -> Double? in
-            weighted ? session.estimatedMax : session.sets.map { Double($0.reps) }.max()
+            weighted ? session.estimatedMax : session.recordSets.map { Double($0.reps) }.max()
         }
         guard values.count > window,
               let recent = values.suffix(window).max(),

@@ -343,6 +343,37 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testProgrammesCycleEtAlternatives() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        app.tabBars.buttons["Programmes"].tap()
+        XCTAssertTrue(app.buttons["Tous les programmes"].waitForExistence(timeout: 5))
+        snapshot(app, "40-programme")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Pas de cycle'")).firstMatch.tap()
+        let stepper = app.steppers.firstMatch
+        XCTAssertTrue(stepper.waitForExistence(timeout: 5))
+        stepper.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["Durée : 2 semaines"].waitForExistence(timeout: 5))
+        snapshot(app, "41-cycle")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Tous les programmes"].tap()
+        app.buttons["Actions de Programme principal"].tap()
+        app.buttons["Dupliquer"].tap()
+        XCTAssertTrue(app.staticTexts["Programme principal (copie)"].waitForExistence(timeout: 5))
+        snapshot(app, "42-programmes")
+
+        app.tabBars.buttons["Aujourd'hui"].tap()
+        XCTAssertTrue(app.staticTexts["Cycle · semaine 1 sur 2"].waitForExistence(timeout: 5))
+        snapshot(app, "43-accueil")
+        startPush(app)
+        app.buttons["Modifier Développé couché barre"].tap()
+        app.buttons["Alternatives"].tap()
+        XCTAssertTrue(app.navigationBars["Alternatives · Pectoraux"].waitForExistence(timeout: 5))
+        snapshot(app, "44-alternatives")
+    }
+
+    @MainActor
     private func startPush(_ app: XCUIApplication, guided: Bool = false) {
         let menu = app.buttons["Faire une autre séance"]
         XCTAssertTrue(scrollTo(menu, app))

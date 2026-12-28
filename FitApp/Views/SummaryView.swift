@@ -113,7 +113,7 @@ struct SummaryView: View {
         if session.isDeload { return "Décharge : reprends ensuite tes charges habituelles" }
         // Les séries non faites comptent dans le total prévu.
         let recommendation = Store.recommendation(for: entry, performed: .init(
-            sets: entry.done, plannedSets: entry.plannedSets, repMin: entry.repMin, repMax: entry.repMax))
+            sets: entry.reference, plannedSets: entry.plannedSets, repMin: entry.repMin, repMax: entry.repMax))
         if recommendation.reason == .failure { return "Échec noté · pas de hausse de charge proposée" }
         if recommendation.strategy == .manual { return "Progression manuelle" }
         return "\(recommendation.advice.message)\n\(recommendation.explanation)"

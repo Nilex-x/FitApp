@@ -196,8 +196,8 @@ public enum NewRecord: Equatable, Sendable {
     public static func detect(current: [PerformedSet], history: [ExerciseSession]) -> NewRecord? {
         let past = history.filter { !$0.isDeload }
         guard past.count >= minimumHistory else { return nil }
-        let before = past.flatMap(\.sets)
-        let done = current.filter { $0.reps > 0 }
+        let before = past.flatMap(\.recordSets)
+        let done = current.filter { $0.reps > 0 && $0.kind.countsForRecords }
         if let top = done.compactMap(\.weight).max(), let old = before.compactMap(\.weight).max(), top > old {
             return .weight(top, reps: done.filter { $0.weight == top }.map(\.reps).max()!)
         }

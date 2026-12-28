@@ -42,8 +42,8 @@ struct WorkoutComparisonView: View {
                 .font(.caption).foregroundStyle(Theme.secondary)
             total("Durée (min)", (old.duration ?? 0) / 60, (new.duration ?? 0) / 60)
             total("Séries", Double(old.doneSetCount), Double(new.doneSetCount))
-            total("Répétitions", Double(a.values.joined().reduce(0) { $0 + $1.reps }),
-                  Double(b.values.joined().reduce(0) { $0 + $1.reps }))
+            total("Répétitions", Double(a.values.joined().reduce(0) { $0 + $1.countedReps }),
+                  Double(b.values.joined().reduce(0) { $0 + $1.countedReps }))
             total("Tonnage (kg)", tonnage(a), tonnage(b))
             total("Records", Double(Store.newRecords(in: old).count), Double(Store.newRecords(in: new).count))
             if Set(a.keys) != Set(b.keys) {
@@ -80,7 +80,7 @@ struct WorkoutComparisonView: View {
     }
 
     private func tonnage(_ sets: [String: [PerformedSet]]) -> Double {
-        sets.values.joined().reduce(0) { $0 + ($1.weight ?? 0) * Double($1.reps) }
+        sets.values.joined().reduce(0) { $0 + $1.tonnage }
     }
 
     private func text(_ sets: [PerformedSet]?) -> String {

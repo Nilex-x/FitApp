@@ -3,7 +3,9 @@ import SwiftData
 import SwiftUI
 
 func formatSet(_ set: PerformedSet) -> String {
-    (set.weight.map { "\(formatWeight($0)) kg × " } ?? "") + "\(set.reps) reps"
+    (set.weight.map { "\(formatWeight($0)) kg × " } ?? "")
+        + "\(set.reps) \(set.kind == .isometric ? "s" : "reps")"
+        + (set.kind == .unilateral ? " par côté" : set.kind == .normal || set.kind == .isometric ? "" : " · \(set.kind.label)")
         + (set.rir.map { " · RIR \($0)" } ?? "") + (set.muscleFailure ? " · échec" : "")
 }
 
@@ -28,6 +30,9 @@ struct RecommendationCard: View {
                 DisclosureGroup("Pourquoi ?") {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(recommendation.strategy.label) · \(recommendation.explanation)")
+                        if entry.cycleLoad != 0 {
+                            Text("Charge ajustée de \(formatWeight(entry.cycleLoad)) % par la semaine de cycle.")
+                        }
                         if let date = previous.date {
                             Text("Séance du \(date.formatted(.dateTime.day().month().year())) :")
                         }

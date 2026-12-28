@@ -5,8 +5,10 @@ public struct PerformedSet: Equatable, Sendable {
     public var muscleFailure: Bool
     /// Répétitions en réserve, si elles ont été notées. N'entre dans aucune règle.
     public var rir: Int?
-    public init(weight: Double?, reps: Int, muscleFailure: Bool = false, rir: Int? = nil) {
+    public var kind: SetKind
+    public init(weight: Double?, reps: Int, muscleFailure: Bool = false, rir: Int? = nil, kind: SetKind = .normal) {
         self.rir = rir
+        self.kind = kind
         self.muscleFailure = muscleFailure
         self.weight = weight
         self.reps = reps
@@ -75,6 +77,8 @@ public enum Progression {
         strategy: ProgressionStrategy = .double,
         sets: [PerformedSet], plannedSets: Int, repMax: Int, repMin: Int, increment: Double
     ) -> Recommendation {
+        // Dropsets et rest-pause n'entrent pas dans le jugement.
+        let sets = sets.filter(\.kind.countsForProgression)
         func result(_ advice: LoadAdvice, _ reason: Recommendation.Reason) -> Recommendation {
             Recommendation(advice: advice, strategy: strategy, reason: reason)
         }
