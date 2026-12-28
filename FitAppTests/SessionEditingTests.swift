@@ -74,6 +74,14 @@ import Testing
         #expect(entry.ordered.last === third && second.sessionExercise == nil)
     }
 
+    @Test func retirerUneSerieNeRetireJamaisLExercice() throws {
+        let session = Store.startSession(from: try push(), deload: false, in: context)
+        let entry = session.ordered[0]
+        for _ in 0..<3 { Store.removeLastSet(of: entry, in: context) }
+        #expect(entry.sets.count == 1 && !Store.canRemoveSet(of: entry))
+        #expect(session.exercises.contains { $0 === entry })
+    }
+
     @Test func reglagesEtNotesSauvegardesEtConservesParUneAncienneSauvegarde() throws {
         let exercise = try #require(try push().ordered[0].exercise)
         exercise.seat = "4"

@@ -72,10 +72,15 @@ extension Store {
         context.saveReporting()
     }
 
+    /// La dernière série d'un exercice ne se retire qu'avec l'exercice, choix explicite.
+    static func canRemoveSet(of entry: SessionExercise) -> Bool {
+        entry.sets.count > 1 && entry.sets.contains { $0.completedAt == nil }
+    }
+
     /// Retire la dernière série non faite. Le nombre de séries prévues ne baisse pas :
     /// en faire moins ne doit pas déclencher une hausse de charge.
     static func removeLastSet(of entry: SessionExercise, in context: ModelContext) {
-        guard let set = entry.ordered.last(where: { $0.completedAt == nil }) else { return }
+        guard canRemoveSet(of: entry), let set = entry.ordered.last(where: { $0.completedAt == nil }) else { return }
         remove([set], from: entry, in: context)
     }
 

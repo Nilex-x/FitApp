@@ -310,7 +310,7 @@ struct SessionView: View {
                 Menu {
                     Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = entry.exercise }
                     Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
-                    if entry.sets.contains(where: { $0.completedAt == nil }) {
+                    if Store.canRemoveSet(of: entry) {
                         Button("Retirer une série", systemImage: "minus") {
                             undone = nil
                             Store.removeLastSet(of: entry, in: context)
@@ -379,7 +379,7 @@ struct SessionView: View {
                 Text(settings).font(.caption.weight(.semibold))
             }
             ForEach(entry.ordered) { set in
-                SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, typing: $typing,
+                SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, asksEffort: !quickEntry, typing: $typing,
                        changeWeight: { changeWeight(of: set, in: entry, to: $0) },
                        toggle: { toggle(set, in: entry) })
                 if set.completedAt != nil {
@@ -422,7 +422,9 @@ struct SessionView: View {
             if guided { guided = false; showSummary = true }
             return
         }
-        guard entry.restSeconds > 0, session.needsRest(after: set) else { return }
+        // Un repos encore en cours continue : saisir une autre série ne le remet pas à zéro.
+        let resting = (rest.timer?.remaining(at: .now) ?? 0) > 0
+        guard !resting, entry.restSeconds > 0, session.needsRest(after: set) else { return }
         startRest(after: set, duration: entry.restSeconds)
     }
 }
@@ -440,6 +442,9 @@ private struct SetRow: View {
     @Environment(\.modelContext) private var context
     let set: SetEntry
     let increment: Double
+    /// Saisie détaillée : la difficulté est demandée avant de valider.
+    let asksEffort: Bool
+    @State private var choosingEffort = false
     var typing: FocusState<Bool>.Binding
     let changeWeight: (Double?) -> Void
     let toggle: () -> Void
@@ -471,7 +476,14 @@ private struct SetRow: View {
                 }
             }
             .frame(width: 118)
-            Button(action: toggle) {
+            Button {
+                if asksEffort, !done, set.difficulty == nil {
+                    typing.wrappedValue = false
+                    choosingEffort = true
+                } else {
+                    toggle()
+                }
+            } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 34))
                     .foregroundStyle(done ? Theme.accent : Theme.secondary)
@@ -479,6 +491,14 @@ private struct SetRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(done ? "Série \(set.position + 1) faite" : "Valider la série \(set.position + 1)")
+            .confirmationDialog("Difficulté de la série", isPresented: $choosingEffort, titleVisibility: .visible) {
+                ForEach(SetEffort.allCases, id: \.self) { effort in
+                    Button(effort.rawValue) {
+                        set.difficulty = effort.rawValue
+                        toggle()
+                    }
+                }
+            }
         }
         // Au-delà, les deux compteurs ne tiennent plus sur une ligne.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)

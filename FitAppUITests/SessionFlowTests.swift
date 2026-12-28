@@ -4,7 +4,7 @@ final class SessionFlowTests: XCTestCase {
     @MainActor
     func testSeanceCompleteAbandonEtSuppression() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
         app.launch()
         snapshot(app, "1-aujourdhui")
 
@@ -87,7 +87,7 @@ final class SessionFlowTests: XCTestCase {
     @MainActor
     func testSaisieDeLaChargeAuClavier() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
         app.launch()
         startPush(app)
         let fields = app.textFields
@@ -115,7 +115,7 @@ final class SessionFlowTests: XCTestCase {
     @MainActor
     func testReprendreAvecProgression() {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
         app.launch()
         startPush(app)
         app.buttons["Valider la série 1"].firstMatch.tap()
@@ -188,6 +188,57 @@ final class SessionFlowTests: XCTestCase {
         app.buttons["Développé couché barre"].firstMatch.tap()
         app.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["1 série validée sur 23"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testDifficulteEnListeEtReposConserve() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "NO"]
+        app.launch()
+        startPush(app)
+        app.buttons["Valider la série 1"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["Série 1 faite"].exists)
+        app.buttons["Modéré"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5))
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.staticTexts["En pause"].waitForExistence(timeout: 5))
+        // Feuille de repos rabattue, sans arrêter le chrono.
+        app.staticTexts["En pause"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05,
+                   thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssertTrue(app.buttons["Passer"].waitForNonExistence(timeout: 5), "La feuille de repos reste ouverte")
+        app.buttons["Valider la série 2"].firstMatch.tap()
+        app.buttons["Facile"].tap()
+        XCTAssertTrue(app.buttons["Série 2 faite"].waitForExistence(timeout: 5))
+        // Un repos relancé ne serait plus en pause, et sa feuille se rouvrirait.
+        XCTAssertFalse(app.buttons["Passer"].waitForExistence(timeout: 2))
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Repos'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["En pause"].waitForExistence(timeout: 5))
+        // Le chrono est mémorisé d'un lancement à l'autre : ne pas le laisser aux tests suivants.
+        app.buttons["Passer"].tap()
+    }
+
+    @MainActor
+    func testAnnulerUneSeriePuisEnregistrer() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        startPush(app, guided: true)
+        for _ in 0..<2 {
+            app.buttons["Série terminée"].tap()
+            XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+            app.buttons["Passer"].tap()
+        }
+        app.buttons["Annuler la série"].tap()
+        XCTAssertTrue(app.staticTexts["Série 2 sur 3"].waitForExistence(timeout: 5))
+        let finish = app.buttons["Terminer la séance"]
+        XCTAssertTrue(scrollTo(finish, app))
+        finish.tap()
+        app.buttons["Enregistrer"].tap()
+        // La série annulée est supprimée à la clôture : l'écran doit se fermer sans planter.
+        XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.state, .runningForeground)
+        XCTAssertTrue(scrollTo(app.buttons.containing(NSPredicate(format: "label CONTAINS '1 série'")).firstMatch, app))
     }
 
     @MainActor
