@@ -16,7 +16,6 @@ struct SessionView: View {
     @State private var confirmAbandon = false
     @State private var validations = 0
     @State private var replacing: SessionExercise?
-    @State private var alternatives: SessionExercise?
     @State private var organizing = false
     @State private var editingSettings: Exercise?
     /// Dernière validation annulée, pour pouvoir la rétablir.
@@ -160,17 +159,9 @@ struct SessionView: View {
             OrganizeSessionView(session: session)
         }
         .sheet(item: $editingSettings) { ExerciseSettingsView(exercise: $0) }
-        .sheet(item: $alternatives) { entry in
-            if let exercise = entry.exercise {
-                AlternativesView(exercise: exercise) {
-                    undone = nil
-                    Store.replace(entry, with: $0, in: context)
-                }
-            }
-        }
         .sheet(item: $replacing) { entry in
             if let exercise = entry.exercise {
-                ReplacementView(exercise: exercise) {
+                AlternativesView(exercise: exercise) {
                     undone = nil
                     Store.replace(entry, with: $0, in: context)
                 }
@@ -322,7 +313,7 @@ struct SessionView: View {
                 Menu {
                     Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = entry.exercise }
                     if entry.exercise?.muscles.isEmpty == false, entry.sets.contains(where: { $0.completedAt == nil }) {
-                        Button("Alternatives", systemImage: "arrow.triangle.swap") { alternatives = entry }
+                        Button("Alternatives", systemImage: "arrow.triangle.swap") { replacing = entry }
                     }
                     let typed = entry.workSets.filter { $0.completedAt == nil }
                     if !typed.isEmpty {
@@ -370,7 +361,7 @@ struct SessionView: View {
                     Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
                 }
                 .accessibilityLabel("Modifier \(entry.exercise?.name ?? "l’exercice")")
-                if Coach.isAvailable, entry.exercise?.muscles.isEmpty == false,
+                if entry.exercise?.muscles.isEmpty == false,
                    entry.sets.contains(where: { $0.completedAt == nil }) {
                     Button("Remplacer (machine prise)", systemImage: "arrow.triangle.2.circlepath") { replacing = entry }
                         .labelStyle(.iconOnly)

@@ -420,6 +420,37 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testCoachBilanEtSeanceAdaptee() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        app.tabBars.buttons["Coach"].tap()
+        XCTAssertTrue(app.buttons["Mes derniers records"].waitForExistence(timeout: 5))
+        snapshot(app, "60-coach")
+        app.buttons["Quels muscles je néglige ?"].tap()
+        XCTAssertTrue(app.buttons["D’où ça vient ?"].firstMatch.waitForExistence(timeout: 5))
+        snapshot(app, "61-muscles")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Voir le bilan"].tap()
+        XCTAssertTrue(app.buttons["Semaine d’avant"].waitForExistence(timeout: 5))
+        snapshot(app, "62-bilan")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let adapt = app.buttons["Moins de temps ou matériel pris"]
+        XCTAssertTrue(scrollTo(adapt, app))
+        adapt.tap()
+        let propose = app.buttons["Proposer une version"]
+        XCTAssertTrue(scrollTo(propose, app))
+        propose.tap()
+        let start = app.buttons["Démarrer cette version"]
+        XCTAssertTrue(scrollTo(start, app))
+        snapshot(app, "63-proposition")
+        start.tap()
+        XCTAssertTrue(app.buttons["Série terminée"].waitForExistence(timeout: 5))
+        snapshot(app, "64-seance")
+    }
+
+    @MainActor
     private func startPush(_ app: XCUIApplication, guided: Bool = false) {
         let menu = app.buttons["Faire une autre séance"]
         XCTAssertTrue(scrollTo(menu, app))

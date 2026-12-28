@@ -3,23 +3,26 @@ import Foundation
 import FoundationModels
 import SwiftData
 
-/// Coach sur l'appareil. Le modèle choisit et rédige ; il ne calcule ni charge ni volume.
+/// Coach sur l'appareil. Le modèle classe, désigne et rédige ; il ne calcule rien.
+/// Seul le modèle local est utilisé : aucune donnée ne quitte l'iPhone.
 @MainActor
 enum Coach {
     static var model: SystemLanguageModel { .default }
     static var isAvailable: Bool { model.availability == .available }
 
-    /// Nil si le modèle est prêt.
-    static var unavailableReason: String? {
-        switch model.availability {
+    /// Nil si le modèle est prêt. Les fonctions calculées restent disponibles sans lui.
+    static var unavailableReason: String? { reason(for: model.availability) }
+
+    static func reason(for availability: SystemLanguageModel.Availability) -> String? {
+        switch availability {
         case .available: nil
-        case .unavailable(.appleIntelligenceNotEnabled): "Active Apple Intelligence dans Réglages."
+        case .unavailable(.appleIntelligenceNotEnabled): "Apple Intelligence n’est pas activé. Active-le dans Réglages."
         case .unavailable(.modelNotReady): "Le modèle se télécharge. Réessaie plus tard."
-        case .unavailable: "Cet appareil ne permet pas d'utiliser le coach."
+        case .unavailable: "Cet iPhone ne prend pas en charge le modèle."
         }
     }
 
-    /// Remplaçants possibles, tirés de la bibliothèque : même muscle principal, exercices de force.
+    /// Exercices de force de la bibliothèque : même muscle principal, matériel disponible.
     static func candidates(muscle: String, excluding id: String?, equipment: String, limit: Int = 12) -> [CatalogEntry] {
         let all = Catalog.entries.filter { entry in
             entry.id != id && entry.category == "strength" && entry.muscles.first == muscle
@@ -30,98 +33,63 @@ enum Coach {
         return Array(all.sorted { ($0.name.count, $0.name) < ($1.name.count, $1.name) }.prefix(limit))
     }
 
-    /// Les erreurs du modèle sont techniques et en anglais.
-    static func message(for error: Error) -> String {
-        (error as? NoSuggestion)?.errorDescription ?? "Le modèle n'a pas pu répondre. Réessaie dans un instant."
-    }
-
-    struct Suggestion: Identifiable {
-        let entry: CatalogEntry
-        let reason: String
-        var id: String { entry.id }
-    }
-
-    struct NoSuggestion: LocalizedError {
-        var errorDescription: String? { "Le coach n'a rien proposé d'exploitable. Réessaie." }
-    }
-
-    static func replacements(for name: String, muscle: String, equipment: String, catalogID: String?) async throws -> [Suggestion] {
-        let tool = SearchExercisesTool(muscle: muscle, excluded: catalogID)
-        let session = LanguageModelSession(tools: [tool], instructions: """
-            Tu aides à remplacer un exercice de musculation quand la machine est prise. Réponds en français.
-            Appelle d'abord l'outil chercherExercices, puis choisis uniquement parmi les numéros qu'il renvoie.
-            Préfère un matériel différent de celui qui est occupé. Ne parle jamais de charge, de reps ni de séries.
-            """)
-        let response = try await session.respond(
-            to: "La place est prise pour « \(name) » (matériel : \(equipment), muscle : \(muscle)). Propose des remplaçants.",
-            generating: Picks.self
-        )
-        // Le code a le dernier mot : seuls les numéros renvoyés par l'outil sont acceptés.
-        let found = await tool.found.entries
-        var seen = Set<String>()
-        let suggestions = response.content.choix.compactMap { pick -> Suggestion? in
-            guard found.indices.contains(pick.numero - 1), seen.insert(found[pick.numero - 1].id).inserted else { return nil }
-            return Suggestion(entry: found[pick.numero - 1], reason: pick.raison)
-        }
-        guard !suggestions.isEmpty else { throw NoSuggestion() }
-        return suggestions
-    }
-
-    static func summary(of report: WeeklyReport) async throws -> String {
-        let session = LanguageModelSession(instructions: """
-            Tu es un coach de musculation. Résume la semaine en français, en 3 ou 4 phrases, en tutoyant.
-            Utilise seulement les faits donnés. N'invente aucun chiffre, ne fais aucun calcul,
-            ne propose aucune charge.
-            """)
-        return try await session.respond(to: report.lines.joined(separator: "\n")).content
+    enum Intent: String, CaseIterable {
+        case progress = "progression", muscles, records, week = "semaine", medical, other = "autre"
     }
 
     @Generable
-    struct Picks {
-        @Guide(description: "Entre un et trois remplaçants", .count(1...3))
-        var choix: [Pick]
+    struct Classification {
+        @Guide(description: "progression d'un exercice, muscles négligés, records, semaine, medical (douleur, blessure, santé) ou autre",
+               .anyOf(["progression", "muscles", "records", "semaine", "medical", "autre"]))
+        var cas: String
+    }
+
+    static let medicalAnswer = "Le coach ne donne pas d’avis médical. Pour une douleur ou une blessure, consulte un professionnel de santé."
+
+    static func classify(_ question: String) async throws -> Intent {
+        let session = LanguageModelSession(instructions: "Tu classes une question posée en français à un carnet de musculation.")
+        let response = try await session.respond(to: question, generating: Classification.self)
+        return Intent(rawValue: response.content.cas) ?? .other
+    }
+
+    /// L'exercice nommé dans la question, cherché par le code.
+    static func exercise(in question: String, among exercises: [Exercise]) -> Exercise? {
+        func words(_ text: String) -> Set<String> {
+            Set(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR"))
+                .split { !$0.isLetter }.map(String.init).filter { $0.count > 2 })
+        }
+        let asked = words(question)
+        let scored = exercises.map { ($0, words($0.name).intersection(asked).count) }.filter { $0.1 > 0 }
+        guard let best = scored.map(\.1).max() else { return nil }
+        let matches = scored.filter { $0.1 == best }
+        // Deux exercices aussi proches : à l'utilisateur de choisir.
+        return matches.count == 1 ? matches[0].0 : nil
+    }
+
+    /// Un court texte à partir des faits. Nil s'il contient un chiffre qu'ils n'ont pas.
+    static func write(_ facts: [Fact]) async throws -> String? {
+        let session = LanguageModelSession(instructions: """
+            Tu es un coach de musculation. Réponds en français, en 2 ou 3 phrases, en tutoyant.
+            Utilise seulement les faits donnés, sans changer leur sens. N'invente aucun chiffre,
+            ne fais aucun calcul, ne propose aucune charge et ne donne aucun avis médical.
+            """)
+        let text = try await session.respond(to: facts.prefix(6).map(\.text).joined(separator: "\n")).content
+        return NumberGuard.accepts(text, facts: Array(facts.prefix(6))) ? text : nil
     }
 
     @Generable
     struct Pick {
-        @Guide(description: "Numéro renvoyé par l'outil")
+        @Guide(description: "Numéro de l'exercice conseillé dans la liste")
         var numero: Int
-        @Guide(description: "Raison du choix, une phrase courte en français")
-        var raison: String
-    }
-}
-
-actor FoundExercises {
-    private(set) var entries: [CatalogEntry] = []
-
-    /// Renvoie le numéro (à partir de 1) du premier ajouté.
-    func append(_ new: [CatalogEntry]) -> Int {
-        let first = entries.count + 1
-        entries += new
-        return first
-    }
-}
-
-struct SearchExercisesTool: Tool {
-    let name = "chercherExercices"
-    let description = "Liste les exercices de la bibliothèque qui travaillent le même muscle."
-    let muscle: String
-    let excluded: String?
-    let found = FoundExercises()
-
-    @Generable
-    struct Arguments {
-        @Guide(description: "Matériel souhaité", .anyOf(["Tous", "Haltères", "Barre", "Poulie", "Machine", "Poids du corps"]))
-        var materiel: String
     }
 
-    func call(arguments: Arguments) async throws -> String {
-        let entries = await Coach.candidates(muscle: muscle, excluding: excluded, equipment: arguments.materiel)
-        guard !entries.isEmpty else { return "Aucun exercice. Réessaie avec « Tous »." }
-        let first = await found.append(entries)
-        return entries.enumerated()
-            .map { "\(first + $0.offset). \($0.element.name) (\($0.element.equipmentName))" }
-            .joined(separator: "\n")
+    /// Le modèle désigne un des candidats calculés par le code.
+    static func advise(replacing name: String, among entries: [CatalogEntry]) async throws -> CatalogEntry? {
+        let list = entries.prefix(8).enumerated().map { "\($0.offset + 1). \($0.element.name) (\($0.element.equipmentName))" }
+        let session = LanguageModelSession(instructions: "Tu choisis l'exercice de musculation qui remplace le mieux un autre.")
+        let pick = try await session.respond(
+            to: "Exercice à remplacer : \(name)\n\(list.joined(separator: "\n"))", generating: Pick.self).content
+        return entries.prefix(8).enumerated().first { $0.offset + 1 == pick.numero }?.element
     }
 }
 
@@ -159,19 +127,5 @@ extension Store {
             set.sessionExercise = target
         }
         context.saveReporting()
-    }
-
-    static func weeklyReport(sessions: [WorkoutSession], weights: [BodyWeight], now: Date = .now,
-                             goals: [String: Goal] = Goal.resolved([:])) -> WeeklyReport {
-        let week = Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: now)!
-        let inWeek = sessions.filter { $0.endedAt != nil && $0.startedAt >= week.start && $0.startedAt < week.end }
-        return WeeklyReport(
-            sessions: inWeek.count,
-            sets: inWeek.flatMap(\.exercises).reduce(0) { $0 + $1.done.count },
-            muscleSets: weeklyVolume(inWeek, week: week),
-            feelings: inWeek.compactMap(\.feeling),
-            weightChange: WeightTrend.weeklyChange(weights.map { (date: $0.date, kg: $0.kg) }, now: now),
-            goals: goals
-        )
     }
 }

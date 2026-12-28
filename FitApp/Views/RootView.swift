@@ -1,4 +1,3 @@
-import FoundationModels
 import SwiftData
 import SwiftUI
 
@@ -18,9 +17,9 @@ struct RootView: View {
             Tab("Programmes", systemImage: "list.bullet.rectangle") { ProgramsView().id(restoreCount) }
             Tab("Exercices", systemImage: "dumbbell.fill") { LibraryView() }
             Tab("Progrès", systemImage: "chart.line.uptrend.xyaxis") { StatsView() }
-            // Appareil incompatible : l'onglet disparaît. Sinon l'écran explique quoi faire.
-            if Coach.model.availability != .unavailable(.deviceNotEligible) {
-                Tab("Coach", systemImage: "sparkles") { CoachView() }
+            // Présent même sans modèle : les calculs restent utiles.
+            Tab("Coach", systemImage: "sparkles") {
+                CoachView(openSession: openSessions.first) { presented = $0 }
             }
         }
         .saveErrorAlert()

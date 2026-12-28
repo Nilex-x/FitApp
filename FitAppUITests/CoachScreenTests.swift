@@ -8,8 +8,9 @@ final class CoachScreenTests: XCTestCase {
         app.launchArguments = ["-uitest"]
         app.launch()
         app.tabBars.buttons["Coach"].tap()
-        let ready = app.buttons["Résumer ma semaine"]
-        XCTAssertTrue(ready.waitForExistence(timeout: 3) || app.staticTexts["Coach indisponible"].exists)
+        // Les fonctions calculées sont là avec ou sans modèle.
+        XCTAssertTrue(app.buttons["Mes derniers records"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Voir le bilan"].exists)
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "16-coach"
         attachment.lifetime = .keepAlways

@@ -177,3 +177,22 @@ extension MigrationTests {
         #expect(template.program?.isActive == true && template.weekdays == [2])
     }
 }
+
+extension MigrationTests {
+    @Test func uneBaseV7DevientV8SansPreferenceInventee() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v7.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV7.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            context.insert(SchemaV7.Exercise(key: "squat", name: "Squat", muscles: [], equipment: "Barre", increment: 2.5))
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        let exercise = try #require(try context.fetch(FetchDescriptor<Exercise>()).first)
+        #expect(exercise.name == "Squat" && exercise.preference == nil)
+    }
+}

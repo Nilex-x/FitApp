@@ -7,7 +7,7 @@ enum Store {
     /// `url` sert aux tests qui écrivent sur disque.
     static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: SchemaV7.self),
+            for: Schema(versionedSchema: SchemaV8.self),
             migrationPlan: MigrationPlan.self,
             configurations: url.map { ModelConfiguration(url: $0) }
                 ?? ModelConfiguration(isStoredInMemoryOnly: inMemory)
@@ -65,6 +65,17 @@ enum Store {
                            repMax: last?.repMax, date: last?.session?.startedAt)
     }
 
+    /// Les séries qu'une séance aura : nombre prévu, puis leur type.
+    static func plannedKinds(_ item: TemplateExercise, week: CycleWeek, deload: Bool) -> (count: Int, kinds: [SetKind]) {
+        let planned = week.setCount(item.sets)
+        let count = deload ? Deload.sets(for: planned) : planned
+        let kind = item.kind.flatMap(SetKind.init) ?? .normal
+        // Pas de technique d'intensification pendant une décharge.
+        let kinds = deload && !kind.countsForProgression
+            ? Array(repeating: SetKind.normal, count: count) : SetKind.plan(kind, sets: count)
+        return (count, kinds)
+    }
+
     static func startSession(
         from template: WorkoutTemplate, deload: Bool, in context: ModelContext, now: Date = .now
     ) -> WorkoutSession {
@@ -87,13 +98,8 @@ enum Store {
             entry.session = session
             // La décharge remplace la semaine de cycle pour la charge.
             entry.cycleLoad = deload ? 0 : week.load
-            let planned = week.setCount(item.sets)
-            let count = deload ? Deload.sets(for: planned) : planned
+            let (count, kinds) = plannedKinds(item, week: week, deload: deload)
             entry.plannedSets = count
-            let kind = item.kind.flatMap(SetKind.init) ?? .normal
-            // Pas de technique d'intensification pendant une décharge.
-            let kinds = deload && !kind.countsForProgression
-                ? Array(repeating: SetKind.normal, count: count) : SetKind.plan(kind, sets: count)
             let values = Progression.prefill(
                 previous: lastPerformance(of: exercise).sets, count: count, repMin: low
             )
