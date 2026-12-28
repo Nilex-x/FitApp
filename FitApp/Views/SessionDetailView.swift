@@ -13,6 +13,9 @@ struct SessionDetailView: View {
                 if let feeling = session.feeling {
                     Text("Ressenti : \(feeling)").card()
                 }
+                if let note = session.note {
+                    Text(note).card()
+                }
                 ForEach(session.ordered.filter { !$0.done.isEmpty }) { entry in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.exercise?.name ?? "").font(.headline)

@@ -75,3 +75,38 @@ extension MigrationTests {
         #expect(set.difficulty == nil && set.muscleFailure == nil)
     }
 }
+
+extension MigrationTests {
+    @Test func uneBaseV3GardeSesDonneesSansReglagesInventes() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v3.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV3.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            let exercise = SchemaV3.Exercise(key: "squat", name: "Squat", muscles: [], equipment: "Barre",
+                                             increment: 2.5)
+            context.insert(exercise)
+            let session = SchemaV3.WorkoutSession(startedAt: .now, name: "Legs", isDeload: false)
+            context.insert(session)
+            let entry = SchemaV3.SessionExercise(position: 0, supersetGroup: nil, repMin: 6, repMax: 10,
+                                                 restSeconds: 90)
+            context.insert(entry)
+            entry.exercise = exercise
+            entry.session = session
+            let set = SchemaV3.SetEntry(position: 0, weight: 80, reps: 6)
+            context.insert(set)
+            set.difficulty = "Difficile"
+            set.completedAt = .now
+            set.sessionExercise = entry
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        let set = try #require(try context.fetch(FetchDescriptor<SetEntry>()).first)
+        #expect(set.weight == 80 && set.difficulty == "Difficile")
+        #expect(set.sessionExercise?.exercise?.name == "Squat")
+        #expect(set.sessionExercise?.exercise?.seat == nil && set.sessionExercise?.session?.note == nil)
+    }
+}

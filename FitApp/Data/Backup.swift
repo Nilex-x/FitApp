@@ -4,7 +4,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 2
+    static let currentVersion = 3
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -19,6 +19,7 @@ struct Backup: Codable {
         var muscles: [String]
         var equipment: String
         var increment: Double
+        var note, seat, backrest, handle, pulley, machineID: String?
     }
 
     struct TemplateData: Codable {
@@ -40,6 +41,7 @@ struct Backup: Codable {
         var name: String
         var feeling: String?
         var isDeload: Bool
+        var note: String?
         var entries: [EntryData]
     }
 
@@ -122,6 +124,18 @@ struct Backup: Codable {
     }
 }
 
+private extension Exercise {
+    /// Une valeur absente de la sauvegarde n'efface pas celle notée dans l'app.
+    func apply(_ data: Backup.ExerciseData) {
+        note = data.note ?? note
+        seat = data.seat ?? seat
+        backrest = data.backrest ?? backrest
+        handle = data.handle ?? handle
+        pulley = data.pulley ?? pulley
+        machineID = data.machineID ?? machineID
+    }
+}
+
 @MainActor
 extension Store {
     static func backup(from context: ModelContext, now: Date = .now) throws -> Backup {
@@ -132,7 +146,9 @@ extension Store {
         return Backup(
             createdAt: now,
             exercises: exercises.map {
-                .init(key: $0.key, name: $0.name, muscles: $0.muscles, equipment: $0.equipment, increment: $0.increment)
+                .init(key: $0.key, name: $0.name, muscles: $0.muscles, equipment: $0.equipment, increment: $0.increment,
+                      note: $0.note, seat: $0.seat, backrest: $0.backrest, handle: $0.handle,
+                      pulley: $0.pulley, machineID: $0.machineID)
             },
             templates: templates.map { template in
                 .init(name: template.name, weekdays: template.weekdays, position: template.position,
@@ -149,7 +165,7 @@ extension Store {
                 guard let endedAt = session.endedAt else { return nil }
                 return .init(
                     startedAt: session.startedAt, endedAt: endedAt, name: session.name,
-                    feeling: session.feeling, isDeload: session.isDeload,
+                    feeling: session.feeling, isDeload: session.isDeload, note: session.note,
                     entries: session.ordered.map { entry in
                         .init(exercise: entry.exercise?.key, position: entry.position, repMin: entry.repMin,
                               repMax: entry.repMax, restSeconds: entry.restSeconds,
@@ -190,10 +206,12 @@ extension Store {
                 found.muscles = data.muscles
                 found.equipment = data.equipment
                 found.increment = data.increment
+                found.apply(data)
             } else {
                 let exercise = Exercise(key: data.key, name: data.name, muscles: data.muscles,
                                         equipment: data.equipment, increment: data.increment)
                 context.insert(exercise)
+                exercise.apply(data)
                 exercises[data.key] = exercise
             }
         }
@@ -219,6 +237,7 @@ extension Store {
             context.insert(session)
             session.endedAt = data.endedAt
             session.feeling = data.feeling
+            session.note = data.note
             for value in data.entries {
                 let entry = SessionExercise(position: value.position, supersetGroup: value.supersetGroup,
                                             repMin: value.repMin, repMax: value.repMax,

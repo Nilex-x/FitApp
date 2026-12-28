@@ -4,8 +4,8 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV3: VersionedSchema {
-    static let versionIdentifier = Schema.Version(3, 0, 0)
+enum SchemaV4: VersionedSchema {
+    static let versionIdentifier = Schema.Version(4, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self]
@@ -17,6 +17,13 @@ enum SchemaV3: VersionedSchema {
         var muscles: [String]
         var equipment: String
         var increment: Double
+        /// Note personnelle et réglages de la machine, retrouvés à chaque séance.
+        var note: String?
+        var seat: String?
+        var backrest: String?
+        var handle: String?
+        var pulley: String?
+        var machineID: String?
         @Relationship(inverse: \TemplateExercise.exercise) var templateUses: [TemplateExercise] = []
         @Relationship(inverse: \SessionExercise.exercise) var sessionUses: [SessionExercise] = []
 
@@ -69,6 +76,7 @@ enum SchemaV3: VersionedSchema {
         var name: String
         var feeling: String?
         var isDeload: Bool
+        var note: String?
         @Relationship(deleteRule: .cascade, inverse: \SessionExercise.session)
         var exercises: [SessionExercise] = []
 
@@ -132,21 +140,22 @@ enum SchemaV3: VersionedSchema {
     }
 }
 
-typealias Exercise = SchemaV3.Exercise
-typealias WorkoutTemplate = SchemaV3.WorkoutTemplate
-typealias TemplateExercise = SchemaV3.TemplateExercise
-typealias WorkoutSession = SchemaV3.WorkoutSession
-typealias SessionExercise = SchemaV3.SessionExercise
-typealias SetEntry = SchemaV3.SetEntry
-typealias BodyWeight = SchemaV3.BodyWeight
+typealias Exercise = SchemaV4.Exercise
+typealias WorkoutTemplate = SchemaV4.WorkoutTemplate
+typealias TemplateExercise = SchemaV4.TemplateExercise
+typealias WorkoutSession = SchemaV4.WorkoutSession
+typealias SessionExercise = SchemaV4.SessionExercise
+typealias SetEntry = SchemaV4.SetEntry
+typealias BodyWeight = SchemaV4.BodyWeight
 
 enum MigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self] }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ajoutés : la migration automatique suffit.
         [
             .lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self),
             .lightweight(fromVersion: SchemaV2.self, toVersion: SchemaV3.self),
+            .lightweight(fromVersion: SchemaV3.self, toVersion: SchemaV4.self),
         ]
     }
 }

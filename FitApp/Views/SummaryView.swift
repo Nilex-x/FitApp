@@ -34,6 +34,14 @@ struct SummaryView: View {
                         }
                         .card()
                     }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Note de séance").font(.headline)
+                        TextField("Facultatif", text: Binding(get: { session.note ?? "" },
+                                                              set: { session.note = $0.isEmpty ? nil : $0 }),
+                                  axis: .vertical)
+                            .lineLimit(2...6)
+                    }
+                    .card()
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Ressenti").font(.headline)
                         HStack {

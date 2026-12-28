@@ -12,6 +12,7 @@ struct ExerciseDetailView: View {
     @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
     @State private var added: String?
     @State private var history: Store.History = []
+    @State private var editingSettings = false
 
     private var muscles: [String] { exercise?.muscles ?? entry?.muscles ?? [] }
     private var steps: [String] {
@@ -36,6 +37,16 @@ struct ExerciseDetailView: View {
                     Text(exercise?.equipment ?? entry?.equipmentName ?? "").foregroundStyle(Theme.secondary)
                 }
                 .card()
+                if let exercise {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !exercise.settingsSummary.isEmpty { Text(exercise.settingsSummary) }
+                        if let note = exercise.note { Text(note).foregroundStyle(Theme.secondary) }
+                        Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = true }
+                            .frame(minHeight: 44)
+                    }
+                    .card()
+                    .sheet(isPresented: $editingSettings) { ExerciseSettingsView(exercise: exercise) }
+                }
                 addMenu
                 historySection(history)
                 if !steps.isEmpty {

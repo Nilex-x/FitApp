@@ -83,7 +83,7 @@ struct BackupView: View {
             }
         }
         .confirmationDialog(
-            pending.map { "Sauvegarde du \($0.createdAt.formatted(date: .long, time: .shortened)) : \($0.sessions.count) séance(s), \($0.weights.count) pesée(s). Tes programmes actuels seront remplacés." } ?? "",
+            pending.map { "Sauvegarde du \($0.createdAt.formatted(date: .long, time: .shortened)) : \($0.sessions.count) séance(s), \($0.weights.count) pesée(s). Tes programmes actuels seront remplacés, ainsi que les notes et réglages de machine présents dans la sauvegarde." } ?? "",
             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
             titleVisibility: .visible
         ) {
