@@ -124,6 +124,7 @@ final class SessionFlowTests: XCTestCase {
         app.buttons["Pause"].tap()
         XCTAssertTrue(app.staticTexts["En pause"].waitForExistence(timeout: 5))
         app.buttons["Passer"].tap()
+        XCTAssertFalse(app.staticTexts["Repos terminé"].waitForExistence(timeout: 2))
         app.buttons["Fermer"].tap()
         let resume = app.buttons["Reprendre"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
@@ -152,6 +153,7 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
         snapshot(app, "repos-guide")
         for _ in 0..<8 where app.buttons["-15 s"].exists { app.buttons["-15 s"].tap() }
+        XCTAssertTrue(app.staticTexts["Repos terminé"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Série 2 sur 3"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Série terminée"].exists)
         let finish = app.buttons["Terminer la séance"]

@@ -10,6 +10,8 @@ struct SessionView: View {
     @State private var guided = true
     @State private var transitioning = false
     @State private var showRest = false
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var feedbackEnd: Date?
     @State private var showSummary = false
     @State private var confirmAbandon = false
     @State private var validations = 0
@@ -71,7 +73,18 @@ struct SessionView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    if rest.timer != nil { restBar }
+                    if rest.timer != nil {
+                        restBar
+                    } else if let end = feedbackEnd {
+                        Label("Repos terminé", systemImage: "checkmark.circle.fill")
+                            .font(.headline).foregroundStyle(Theme.accent)
+                            .padding(12).background(Theme.card, in: .capsule)
+                            .task(id: end) {
+                                let remaining = end.addingTimeInterval(RestController.feedbackWindow).timeIntervalSinceNow
+                                do { try await Task.sleep(for: .seconds(max(0, remaining))) } catch { return }
+                                if feedbackEnd == end { feedbackEnd = nil }
+                            }
+                    }
                     if typing {
                         HStack {
                             Spacer()
@@ -113,6 +126,20 @@ struct SessionView: View {
                 ReplacementView(exercise: exercise) { Store.replace(entry, with: $0, in: context) }
             }
         }
+        // La séance reste affichée après la fermeture de la feuille de repos.
+        .onChange(of: rest.lastCompletion) { _, end in
+            // SwiftUI peut observer une fin bien après le réveil du chrono.
+            guard scenePhase == .active, rest.timer == nil, let end,
+                  RestController.shouldSignal(end: end, now: .now) else { return }
+            feedbackEnd = end
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { feedbackEnd = nil }
+        }
+        .onChange(of: rest.timer != nil) { _, running in
+            if running { feedbackEnd = nil }
+        }
+        .sensoryFeedback(.warning, trigger: feedbackEnd) { _, end in end != nil }
         .sensoryFeedback(.success, trigger: validations)
         .task(id: session.ordered.compactMap(\.exercise?.key)) {
             for exercise in session.exercises.compactMap(\.exercise) where previousByKey[exercise.key] == nil {
