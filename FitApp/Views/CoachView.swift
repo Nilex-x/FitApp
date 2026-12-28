@@ -3,142 +3,171 @@ import SwiftData
 import SwiftUI
 
 struct CoachView: View {
+    let openSession: WorkoutSession?
+    let present: (WorkoutSession) -> Void
     @Environment(\.modelContext) private var context
-    @Query private var sessions: [WorkoutSession]
-    @Query private var weights: [BodyWeight]
-    @Query(sort: \Exercise.name) private var exercises: [Exercise]
-    @State private var summary: String?
-    @State private var error: String?
+    @Query(sort: \WorkoutTemplate.position) private var allTemplates: [WorkoutTemplate]
+    @State private var question = ""
+    @State private var answer: Answer?
+    @State private var message: String?
     @State private var working = false
-    @State private var replacing: Exercise?
+    @State private var practised: [Exercise] = []
 
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let reason = Coach.unavailableReason {
-                    ContentUnavailableView("Coach indisponible", systemImage: "sparkles", description: Text(reason))
-                } else {
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            summaryCard
-                            replaceCard
-                        }
-                        .padding()
-                    }
-                }
-            }
-            .screenBackground()
-            .navigationTitle("Coach")
-            .sheet(item: $replacing) { ReplacementView(exercise: $0, apply: nil) }
-        }
+    struct Answer: Identifiable, Hashable {
+        let id = UUID()
+        var title: String
+        var facts: [Fact]
+        static func == (a: Answer, b: Answer) -> Bool { a.id == b.id }
+        func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
-
-    private var summaryCard: some View {
-        let report = Store.weeklyReport(sessions: sessions, weights: weights, goals: Store.goals(in: context))
-        return VStack(alignment: .leading, spacing: 10) {
-            Text("Ma semaine").font(.headline)
-            // Les chiffres affichés viennent du code, pas du modèle.
-            ForEach(report.lines, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Theme.secondary) }
-            if let summary { Text(summary) }
-            if let error { Text(error).foregroundStyle(Theme.alert) }
-            if working {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 52)
-            } else {
-                PrimaryButton(title: "Résumer ma semaine") {
-                    working = true
-                    error = nil
-                    Task {
-                        do { summary = try await Coach.summary(of: report) }
-                        catch { self.error = Coach.message(for: error) }
-                        working = false
-                    }
-                }
-            }
-        }
-        .card()
-    }
-
-    private var replaceCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Machine prise ?").font(.headline)
-            Text("En séance, touche « Remplacer » sur l'exercice. Ici, tu peux chercher à l'avance.")
-                .font(.subheadline).foregroundStyle(Theme.secondary)
-            Menu {
-                ForEach(exercises.filter { !$0.muscles.isEmpty }) { exercise in
-                    Button(exercise.name) { replacing = exercise }
-                }
-            } label: {
-                Label("Choisir un exercice", systemImage: "arrow.triangle.2.circlepath")
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.bordered)
-        }
-        .card()
-    }
-}
-
-/// Propositions de remplacement. `apply` est nil quand on consulte hors séance.
-struct ReplacementView: View {
-    let exercise: Exercise
-    let apply: ((Exercise) -> Void)?
-
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @State private var suggestions: [Coach.Suggestion] = []
-    @State private var error: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    if let error {
-                        Text(error).foregroundStyle(Theme.alert).card()
-                        PrimaryButton(title: "Réessayer") { Task { await load() } }
-                    } else if suggestions.isEmpty {
-                        ProgressView("Le coach cherche…").padding(.top, 40)
-                    }
-                    ForEach(suggestions) { suggestion in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(suggestion.entry.name).font(.headline)
-                            Text(suggestion.entry.equipmentName).font(.caption).foregroundStyle(Theme.secondary)
-                            Text(suggestion.reason)
-                            NavigationLink("Voir la fiche") {
-                                ExerciseDetailView(exercise: nil, entry: suggestion.entry)
-                            }
-                            .frame(minHeight: 44)
-                            if let apply {
-                                PrimaryButton(title: "Utiliser cet exercice") {
-                                    if let chosen = try? Store.exercise(for: suggestion.entry, in: context) {
-                                        apply(chosen)
-                                    }
-                                    dismiss()
-                                }
-                            }
+                    if let reason = Coach.unavailableReason {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Rédaction automatique désactivée").font(.headline).foregroundStyle(Theme.alert)
+                            Text("\(reason) Tous les calculs restent disponibles.").font(.subheadline)
                         }
                         .card()
                     }
+                    questionCard
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Bilan de la semaine").font(.headline)
+                        NavigationLink {
+                            WeekReviewView()
+                        } label: {
+                            Label("Voir le bilan", systemImage: "calendar").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .card()
+                    adaptCard
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Exercices").font(.headline)
+                        Menu {
+                            ForEach(templateExercises) { exercise in
+                                Button(exercise.name) { alternative = exercise }
+                            }
+                        } label: {
+                            Label("Alternatives à un exercice", systemImage: "arrow.triangle.swap")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        NavigationLink {
+                            CoachPreferencesView()
+                        } label: {
+                            Label("Préférences", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .card()
+                    Text("Sur l’appareil. Rien n’est envoyé à un serveur.").font(.caption).foregroundStyle(Theme.secondary)
                 }
                 .padding()
             }
             .screenBackground()
-            .navigationTitle("Remplacer \(exercise.name)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Fermer") { dismiss() } }
+            .navigationTitle("Coach")
+            .navigationDestination(item: $answer) { FactsView(title: $0.title, facts: $0.facts) }
+            .sheet(item: $alternative) { AlternativesView(exercise: $0, apply: nil) }
+            .onAppear { practised = Store.practisedExercises(context) }
         }
-        .task { await load() }
     }
 
-    private func load() async {
-        error = nil
-        suggestions = []
-        guard let muscle = exercise.muscles.first else { return }
-        do {
-            suggestions = try await Coach.replacements(
-                for: exercise.name, muscle: muscle, equipment: exercise.equipment,
-                catalogID: Catalog.entry(forKey: exercise.key)?.id
-            )
-        } catch {
-            self.error = Coach.message(for: error)
+    @State private var alternative: Exercise?
+
+    private var templateExercises: [Exercise] {
+        var seen = Set<String>()
+        return (allTemplates.active.flatMap { $0.ordered.compactMap(\.exercise) } + practised)
+            .filter { !$0.muscles.isEmpty && seen.insert($0.key).inserted }
+            .sorted { $0.name < $1.name }
+    }
+
+    private var questionCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Poser une question").font(.headline)
+            Menu {
+                ForEach(practised) { exercise in Button(exercise.name) { show(exercise) } }
+                if practised.isEmpty { Text("Termine une séance d’abord") }
+            } label: {
+                Label("Est-ce que je progresse ?", systemImage: "chart.line.uptrend.xyaxis")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            Button("Quels muscles je néglige ?") { showMuscles() }
+                .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
+            Button("Mes derniers records") { showRecords() }
+                .frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.bordered)
+            if Coach.isAvailable {
+                TextField("Ou avec tes mots", text: $question)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit { ask() }
+                if working { ProgressView() }
+            }
+            if let message { Text(message).font(.subheadline).foregroundStyle(Theme.alert) }
         }
+        .card()
+    }
+
+    private func show(_ exercise: Exercise) {
+        message = nil
+        answer = Answer(title: exercise.name, facts: Store.progressFacts(exercise))
+    }
+
+    private func showMuscles() {
+        message = nil
+        answer = Answer(title: "Muscles négligés", facts: Store.neglectedFacts(context))
+    }
+
+    private func showRecords() {
+        message = nil
+        answer = Answer(title: "Records", facts: Store.recordFacts(context))
+    }
+
+    private func ask() {
+        let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !working else { return }
+        working = true
+        message = nil
+        Task {
+            defer { working = false }
+            do {
+                switch try await Coach.classify(text) {
+                case .progress:
+                    if let exercise = Coach.exercise(in: text, among: practised) { show(exercise) }
+                    else { message = "Quel exercice ? Choisis-le dans « Est-ce que je progresse ? »." }
+                case .muscles: showMuscles()
+                case .records: showRecords()
+                case .week: answer = Answer(title: "Ma semaine", facts: Store.weekFacts(context))
+                case .medical: message = Coach.medicalAnswer
+                case .other: message = "Je sais répondre sur ta progression, tes muscles, tes records et ta semaine."
+                }
+            } catch {
+                message = "Le modèle n’a pas pu répondre. Utilise les boutons ci-dessus."
+            }
+        }
+    }
+
+    private var adaptCard: some View {
+        let today = Store.template(on: .now, allTemplates.active, days: (try? context.fetch(FetchDescriptor<PlannedDay>())) ?? [])
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Adapter la séance du jour").font(.headline)
+            if openSession != nil {
+                Text("Une séance est déjà en cours : termine-la ou abandonne-la d’abord.")
+                    .font(.subheadline).foregroundStyle(Theme.secondary)
+            } else if let template = today ?? allTemplates.active.first {
+                NavigationLink {
+                    AdaptSessionView(template: template, present: present)
+                } label: {
+                    Label("Moins de temps ou matériel pris", systemImage: "timer").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                Text(today == nil ? "Rien de prévu aujourd’hui : \(template.name)." : template.name)
+                    .font(.caption).foregroundStyle(Theme.secondary)
+            }
+        }
+        .card()
     }
 }

@@ -43,9 +43,18 @@ struct ExerciseDetailView: View {
                         if let note = exercise.note { Text(note).foregroundStyle(Theme.secondary) }
                         Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = true }
                             .frame(minHeight: 44)
+                        preferencePicker(exercise)
                     }
                     .card()
                     .sheet(isPresented: $editingSettings) { ExerciseSettingsView(exercise: exercise) }
+                }
+                if exercise == nil, let entry {
+                    Menu("Préférence du coach", systemImage: "star") {
+                        Button("★ Favori") { mark(entry, "favorite") }
+                        Button("À éviter") { mark(entry, "avoid") }
+                        Button("Neutre") { mark(entry, nil) }
+                    }
+                    .frame(minHeight: 44)
                 }
                 addMenu
                 historySection(history)
@@ -65,6 +74,26 @@ struct ExerciseDetailView: View {
         .navigationTitle(exercise?.name ?? entry?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { history = exercise.map(Store.history) ?? [] }
+    }
+
+    private func preferencePicker(_ exercise: Exercise) -> some View {
+        Picker("Préférence du coach", selection: Binding(
+            get: { exercise.preference ?? "" },
+            set: { exercise.preference = $0.isEmpty ? nil : $0; context.saveReporting() })) {
+            Text("Neutre").tag("")
+            Text("★ Favori").tag("favorite")
+            Text("À éviter").tag("avoid")
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private func mark(_ entry: CatalogEntry, _ preference: String?) {
+        do {
+            try Store.exercise(for: entry, in: context).preference = preference
+            context.saveReporting()
+        } catch {
+            SaveErrors.shared.message = error.localizedDescription
+        }
     }
 
     private var addMenu: some View {

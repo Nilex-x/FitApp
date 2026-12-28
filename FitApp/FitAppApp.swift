@@ -11,7 +11,7 @@ struct FitAppApp: App {
         // Lu avant la création du chrono partagé : un test ne doit pas hériter du repos du précédent.
         if Self.isUITest {
             for key in ["restState", "equipment", "missedDismissed", "cycleSeen", "lastBackup", "backupEvery",
-                        "healthWrites"] {
+                        "healthWrites", "usualMinutes"] {
                 UserDefaults.standard.removeObject(forKey: key)
             }
             try? FileManager.default.removeItem(at: DataFolder.url)

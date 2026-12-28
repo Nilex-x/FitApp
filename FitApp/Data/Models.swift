@@ -4,8 +4,8 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV7: VersionedSchema {
-    static let versionIdentifier = Schema.Version(7, 0, 0)
+enum SchemaV8: VersionedSchema {
+    static let versionIdentifier = Schema.Version(8, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self,
@@ -27,6 +27,8 @@ enum SchemaV7: VersionedSchema {
         var machineID: String?
         /// Stratégie de progression choisie. Nil : double progression.
         var progression: String?
+        /// « favorite » ou « avoid » pour les suggestions du coach.
+        var preference: String?
         @Relationship(inverse: \TemplateExercise.exercise) var templateUses: [TemplateExercise] = []
         @Relationship(inverse: \SessionExercise.exercise) var sessionUses: [SessionExercise] = []
 
@@ -207,20 +209,20 @@ enum SchemaV7: VersionedSchema {
     }
 }
 
-typealias Exercise = SchemaV7.Exercise
-typealias WorkoutTemplate = SchemaV7.WorkoutTemplate
-typealias TemplateExercise = SchemaV7.TemplateExercise
-typealias WorkoutSession = SchemaV7.WorkoutSession
-typealias SessionExercise = SchemaV7.SessionExercise
-typealias SetEntry = SchemaV7.SetEntry
-typealias BodyWeight = SchemaV7.BodyWeight
-typealias MuscleGoal = SchemaV7.MuscleGoal
-typealias PlannedDay = SchemaV7.PlannedDay
-typealias Program = SchemaV7.Program
+typealias Exercise = SchemaV8.Exercise
+typealias WorkoutTemplate = SchemaV8.WorkoutTemplate
+typealias TemplateExercise = SchemaV8.TemplateExercise
+typealias WorkoutSession = SchemaV8.WorkoutSession
+typealias SessionExercise = SchemaV8.SessionExercise
+typealias SetEntry = SchemaV8.SetEntry
+typealias BodyWeight = SchemaV8.BodyWeight
+typealias MuscleGoal = SchemaV8.MuscleGoal
+typealias PlannedDay = SchemaV8.PlannedDay
+typealias Program = SchemaV8.Program
 
 enum MigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self, SchemaV8.self]
     }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ou avec valeur par défaut ajoutés : la migration automatique suffit.
@@ -231,6 +233,7 @@ enum MigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV4.self, toVersion: SchemaV5.self),
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
+            .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
         ]
     }
 }

@@ -17,7 +17,7 @@ enum DataFolder {
 /// Les préférences qui suivent une sauvegarde. Santé et les appareils Bluetooth restent sur l'iPhone.
 enum Preferences {
     static let flags = ["quickEntry", "detailedRIR"]
-    static let numbers = ["deloadStart", "deloadSnooze", "missedDismissed", "backupEvery"]
+    static let numbers = ["deloadStart", "deloadSnooze", "missedDismissed", "backupEvery", "usualMinutes"]
 
     static func current(_ defaults: UserDefaults = .standard) -> [String: Double] {
         var result: [String: Double] = [:]
@@ -28,7 +28,7 @@ enum Preferences {
     static func apply(_ values: [String: Double], to defaults: UserDefaults = .standard) {
         for (key, value) in values where value.isFinite {
             if flags.contains(key) { defaults.set(value != 0, forKey: key) }
-            else if key == "missedDismissed" || key == "backupEvery" { defaults.set(Int(exactly: value.rounded()) ?? 0, forKey: key) }
+            else if ["missedDismissed", "backupEvery", "usualMinutes"].contains(key) { defaults.set(Int(exactly: value.rounded()) ?? 0, forKey: key) }
             else if numbers.contains(key) { defaults.set(value, forKey: key) }
         }
     }

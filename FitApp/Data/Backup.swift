@@ -5,7 +5,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 7
+    static let currentVersion = 8
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -55,6 +55,7 @@ struct Backup: Codable {
         var increment: Double
         var note, seat, backrest, handle, pulley, machineID: String?
         var progression: String?
+        var preference: String?
     }
 
     struct TemplateData: Codable {
@@ -220,6 +221,7 @@ private extension Exercise {
         pulley = data.pulley ?? pulley
         machineID = data.machineID ?? machineID
         progression = data.progression ?? progression
+        preference = data.preference ?? preference
     }
 }
 
@@ -235,7 +237,8 @@ extension Store {
             exercises: exercises.map {
                 .init(key: $0.key, name: $0.name, muscles: $0.muscles, equipment: $0.equipment, increment: $0.increment,
                       note: $0.note, seat: $0.seat, backrest: $0.backrest, handle: $0.handle,
-                      pulley: $0.pulley, machineID: $0.machineID, progression: $0.progression)
+                      pulley: $0.pulley, machineID: $0.machineID, progression: $0.progression,
+                      preference: $0.preference)
             },
             templates: templates.map { template in
                 .init(name: template.name, weekdays: template.weekdays, position: template.position,

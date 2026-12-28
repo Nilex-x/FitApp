@@ -9,7 +9,7 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 | V1.3 | Accueil et statistiques | Développée, à valider sur iPhone ([conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8)) |
 | V1.4 | Programmes et cycles | Développée, à valider sur iPhone |
 | V1.5 | Fiabilité, santé et données | Développée, à valider sur iPhone |
-| V2.0 | Coach et personnalisation | Design à valider |
+| V2.0 | Coach et personnalisation | Développée, à essayer sur iPhone |
 
 ## V1.1
 
@@ -120,3 +120,24 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [ ] Envoi vers Santé, refus d'autorisation puis « Réessayer » : une seule séance dans Santé
 - [ ] Restaurer une copie locale
 - [ ] Fluidité en fin de séance avec un gros historique (copie automatique)
+
+## V2.0
+
+### Livré
+
+- [x] Questions cadrées (progrès, muscles négligés, records) et question libre classée par le modèle
+- [x] Bilan hebdomadaire, avec « D'où ça vient ? » sur chaque fait
+- [x] Alternatives : favoris, exercices à éviter, matériel pris
+- [x] Adaptation de la séance du jour au temps ou au matériel, sans toucher au programme
+- [x] Onglet Coach toujours présent ; calculs disponibles sans modèle
+- [x] Schéma V8 (préférence d'exercice) et sauvegarde en version 8
+
+### Écarts avec le design
+
+- L'adaptation ne s'applique pas à une séance déjà commencée : on abandonne la séance adaptée pour revenir en arrière
+
+### À vérifier sur iPhone
+
+- [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
+- [ ] Qualité du français rédigé par le modèle et classement des questions libres
+- [ ] Choix du remplaçant conseillé
