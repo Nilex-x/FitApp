@@ -7,14 +7,24 @@ import UserNotifications
 /// Chrono de repos : état persistant, notification locale et Live Activity.
 @MainActor @Observable
 final class RestController {
-    static let shared = RestController()
+    static let shared = RestController(defaults: .standard, notify: scheduleNotification, activity: updateActivity)
+
+    private(set) var completions = 0
+    private let defaults: UserDefaults
+    private let notify: @MainActor (RestActivityAttributes.ContentState?) -> Void
+    private let activity: @MainActor (RestActivityAttributes.ContentState?) async -> Void
 
     private(set) var state: RestActivityAttributes.ContentState?
     private static let key = "restState"
     private static let notificationID = "rest-end"
 
-    private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key) {
+    init(defaults: UserDefaults,
+         notify: @escaping @MainActor (RestActivityAttributes.ContentState?) -> Void,
+         activity: @escaping @MainActor (RestActivityAttributes.ContentState?) async -> Void) {
+        self.defaults = defaults
+        self.notify = notify
+        self.activity = activity
+        if let data = defaults.data(forKey: Self.key) {
             state = try? JSONDecoder().decode(RestActivityAttributes.ContentState.self, from: data)
         }
     }
@@ -44,28 +54,34 @@ final class RestController {
         await publish()
     }
 
-    /// Enlève un chrono terminé, par exemple au retour au premier plan.
-    func clearIfFinished() async {
-        if let timer, timer.isFinished(at: .now) { await stop() }
+    /// À échéance, iOS peut encore être en train de livrer la notification.
+    /// Seul un arrêt volontaire doit l'annuler. Consommer l'état avant le premier await
+    /// évite un double signal si le réveil de l'app coïncide avec celui du chrono.
+    func clearIfFinished(now: Date = .now) async {
+        guard let timer, timer.isFinished(at: now) else { return }
+        state = nil
+        defaults.removeObject(forKey: Self.key)
+        completions += 1
+        await activity(nil)
     }
 
     private func publish() async {
         if let state, let data = try? JSONEncoder().encode(state) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            defaults.set(data, forKey: Self.key)
         } else {
-            UserDefaults.standard.removeObject(forKey: Self.key)
+            defaults.removeObject(forKey: Self.key)
         }
-        scheduleNotification()
-        await Self.updateActivity(state)
+        notify(state)
+        await activity(state)
     }
 
-    private func scheduleNotification() {
+    private static func scheduleNotification(_ state: RestActivityAttributes.ContentState?) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [Self.notificationID])
         center.removeDeliveredNotifications(withIdentifiers: [Self.notificationID])
         guard let state, !state.timer.isPaused else { return }
         let remaining = state.timer.remaining(at: .now)
-        guard remaining >= 1 else { return }
+        // Une réduction à zéro doit aussi déclencher le signal de fin.
         let content = UNMutableNotificationContent()
         content.title = "Repos terminé"
         content.body = state.exerciseName
@@ -74,7 +90,7 @@ final class RestController {
         center.add(UNNotificationRequest(
             identifier: Self.notificationID,
             content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false)
+            trigger: remaining > 0 ? UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false) : nil
         ))
     }
 

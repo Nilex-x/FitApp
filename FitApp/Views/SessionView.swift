@@ -10,6 +10,7 @@ struct SessionView: View {
     @State private var guided = true
     @State private var transitioning = false
     @State private var showRest = false
+    @State private var showRestFinished = false
     @State private var showSummary = false
     @State private var confirmAbandon = false
     @State private var validations = 0
@@ -71,7 +72,17 @@ struct SessionView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
-                    if rest.timer != nil { restBar }
+                    if rest.timer != nil {
+                        restBar
+                    } else if showRestFinished {
+                        Label("Repos terminé", systemImage: "checkmark.circle.fill")
+                            .font(.headline).foregroundStyle(Theme.accent)
+                            .padding(12).background(Theme.card, in: .capsule)
+                            .task(id: rest.completions) {
+                                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                                showRestFinished = false
+                            }
+                    }
                     if typing {
                         HStack {
                             Spacer()
@@ -113,6 +124,12 @@ struct SessionView: View {
                 ReplacementView(exercise: exercise) { Store.replace(entry, with: $0, in: context) }
             }
         }
+        // La séance reste affichée après la fermeture de la feuille de repos.
+        .onChange(of: rest.completions) { _, _ in showRestFinished = true }
+        .onChange(of: rest.timer != nil) { _, running in
+            if running { showRestFinished = false }
+        }
+        .sensoryFeedback(.warning, trigger: rest.completions)
         .sensoryFeedback(.success, trigger: validations)
         .task(id: session.ordered.compactMap(\.exercise?.key)) {
             for exercise in session.exercises.compactMap(\.exercise) where previousByKey[exercise.key] == nil {
