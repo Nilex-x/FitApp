@@ -12,12 +12,8 @@ struct RootView: View {
                 TodayView(openSession: openSessions.first) { presented = $0 }
             }
             Tab("Programmes", systemImage: "list.bullet.rectangle") { ProgramsView() }
-            Tab("Exercices", systemImage: "dumbbell.fill") {
-                ComingSoonView(title: "Exercices", phase: 2)
-            }
-            Tab("Progrès", systemImage: "chart.line.uptrend.xyaxis") {
-                ComingSoonView(title: "Progrès", phase: 2)
-            }
+            Tab("Exercices", systemImage: "dumbbell.fill") { LibraryView() }
+            Tab("Progrès", systemImage: "chart.line.uptrend.xyaxis") { StatsView() }
             Tab("Coach", systemImage: "sparkles") { ComingSoonView(title: "Coach", phase: 4) }
         }
         .fullScreenCover(item: $presented) { SessionView(session: $0) }

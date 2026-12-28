@@ -1,0 +1,194 @@
+{
+ "developpe-couche-barre": {
+  "catalog": "Barbell_Bench_Press_-_Medium_Grip",
+  "steps": [
+   "Allonge-toi sur le banc plat. Prise moyenne (avant-bras et bras à 90° à mi-mouvement). Sors la barre du rack et tiens-la au-dessus de toi, bras tendus.",
+   "Inspire et descends lentement jusqu'à toucher le milieu de la poitrine.",
+   "Après une courte pause, pousse avec les pectoraux en expirant. Tends les bras, contracte une seconde. La descente dure environ deux fois plus longtemps que la montée.",
+   "Fais le nombre de reps prévu, puis repose la barre sur le rack."
+  ]
+ },
+ "developpe-incline-halteres": {
+  "catalog": "Incline_Dumbbell_Press",
+  "steps": [
+   "Assieds-toi sur le banc incliné, un haltère sur chaque cuisse, paumes face à face.",
+   "En t'aidant des cuisses, monte les haltères un par un à largeur d'épaules, puis tourne les poignets pour que les paumes regardent vers l'avant.",
+   "Expire et pousse avec les pectoraux en gardant le contrôle.",
+   "Tends les bras, marque une seconde, puis descends lentement (deux fois plus longtemps que la montée).",
+   "À la fin, ramène les haltères sur les cuisses avant de les poser au sol."
+  ]
+ },
+ "pec-fly-machine": {
+  "catalog": "Butterfly",
+  "steps": [
+   "Assieds-toi, le dos bien à plat contre le dossier.",
+   "Saisis les poignées, bras à peu près parallèles au sol (règle la machine au besoin).",
+   "Rapproche lentement les poignées en serrant les pectoraux, expire et tiens une seconde.",
+   "Reviens lentement en inspirant jusqu'à bien étirer les pectoraux."
+  ]
+ },
+ "extension-triceps-overhead": {
+  "catalog": "Cable_Rope_Overhead_Triceps_Extension",
+  "steps": [
+   "Fixe la corde à la poulie basse.",
+   "Tiens la corde à deux mains, bras tendus au-dessus de la tête, paumes face à face, coudes près de la tête.",
+   "En inspirant, descends la corde derrière la tête sans bouger les bras, jusqu'à étirer complètement les triceps.",
+   "Tends les bras en expirant."
+  ]
+ },
+ "pushdown-corde": {
+  "catalog": "Triceps_Pushdown_-_Rope_Attachment",
+  "steps": [
+   "Fixe la corde à la poulie haute, prise neutre (paumes face à face).",
+   "Debout, buste très légèrement penché, coudes collés au corps.",
+   "Pousse vers le bas en écartant les deux bouts de la corde le long des cuisses, jusqu'à tendre les bras. Seuls les avant-bras bougent. Expire.",
+   "Tiens une seconde, puis remonte lentement en inspirant."
+  ]
+ },
+ "elevations-laterales-assis": {
+  "catalog": "Seated_Side_Lateral_Raise",
+  "steps": [
+   "Assieds-toi au bout d'un banc plat, pieds au sol, haltères le long du corps, paumes vers l'intérieur.",
+   "Sans balancer le buste, monte les bras sur les côtés, coudes légèrement fléchis, mains un peu inclinées comme pour verser un verre, jusqu'à l'horizontale. Expire.",
+   "Redescends lentement en inspirant."
+  ]
+ },
+ "tirage-vertical-barre": {
+  "catalog": "Wide-Grip_Lat_Pulldown",
+  "steps": [
+   "Assieds-toi à la poulie haute et règle le boudin sur les genoux.",
+   "Prends la barre en pronation, mains un peu plus larges que les épaules.",
+   "Incline le buste d'environ 30°, poitrine sortie.",
+   "Expire et tire la barre jusqu'au haut de la poitrine en abaissant les épaules et les coudes. Le buste reste fixe.",
+   "Serre les omoplates une seconde, puis remonte lentement jusqu'à étirer le dos, en inspirant."
+  ]
+ },
+ "tirage-horizontal-serre": {
+  "catalog": "Seated_Cable_Rows",
+  "steps": [
+   "Assieds-toi à la poulie basse avec la poignée en V, pieds calés, genoux légèrement fléchis.",
+   "Saisis la poignée en gardant le dos dans son alignement, puis redresse le buste à la verticale, bras tendus, poitrine sortie.",
+   "Sans bouger le buste, tire vers les abdominaux, coudes près du corps. Expire.",
+   "Contracte le dos une seconde, puis reviens lentement en inspirant."
+  ]
+ },
+ "tirage-vertical-unilateral": {
+  "catalog": "One_Arm_Lat_Pulldown",
+  "steps": [
+   "Règle le boudin sur les genoux et saisis la poignée d'une main, en prise neutre.",
+   "Tire la poignée en amenant le coude contre le flanc.",
+   "Marque une pause en bas, puis remonte lentement.",
+   "Ne repose pas la charge entre les reps pour garder la tension. Change de bras."
+  ]
+ },
+ "tirage-horizontal-large": {
+  "catalog": "Seated_Cable_Rows",
+  "steps": [
+   "Assieds-toi à la poulie basse avec une barre large, pieds calés, genoux légèrement fléchis.",
+   "Prends la barre plus large que les épaules, buste vertical, poitrine sortie.",
+   "Tire vers le bas de la poitrine en écartant les coudes et en serrant les omoplates. Expire.",
+   "Reviens lentement, bras tendus, en inspirant."
+  ]
+ },
+ "curl-incline": {
+  "catalog": "Incline_Dumbbell_Curl",
+  "steps": [
+   "Allonge-toi sur le banc incliné, un haltère dans chaque main, bras pendants, paumes vers l'avant.",
+   "Sans bouger les bras, monte les haltères jusqu'aux épaules en expirant, et contracte une seconde.",
+   "Redescends lentement en inspirant."
+  ]
+ },
+ "curl-marteau": {
+  "catalog": "Hammer_Curls",
+  "steps": [
+   "Debout, haltères le long du corps, paumes face au buste, coudes près du corps.",
+   "Monte les haltères en gardant les bras immobiles et les paumes face à face, jusqu'aux épaules. Expire.",
+   "Redescends lentement en inspirant."
+  ]
+ },
+ "curl-pupitre-machine": {
+  "catalog": "Machine_Preacher_Curls",
+  "steps": [
+   "Assieds-toi à la machine et choisis la charge.",
+   "Pose l'arrière des bras sur le pupitre, coudes rentrés, mains en supination (paumes vers le haut).",
+   "Monte les poignées en expirant et tiens une seconde. Seuls les avant-bras bougent.",
+   "Redescends lentement en inspirant."
+  ]
+ },
+ "oiseau": {
+  "catalog": "Seated_Bent-Over_Rear_Delt_Raise",
+  "steps": [
+   "Assieds-toi au bout d'un banc, jambes serrées, haltères derrière les mollets.",
+   "Penche le buste en gardant le dos droit et prends les haltères, paumes face à face.",
+   "Bras légèrement fléchis, monte-les sur les côtés jusqu'à l'horizontale, sans balancer. Expire.",
+   "Tiens une seconde, puis redescends lentement.",
+   "Variante face pull : à la poulie haute avec la corde, tire vers le visage en écartant les mains."
+  ]
+ },
+ "rotation-externe-elastique": {
+  "catalog": "External_Rotation_with_Band",
+  "steps": [
+   "Attache l'élastique à un montant à hauteur de coude et place-toi de profil, à quelques pas.",
+   "Prends l'élastique avec la main opposée au montant, coude collé au flanc.",
+   "Coude à 90°, main devant le ventre.",
+   "Fais pivoter l'avant-bras vers l'extérieur sans décoller le coude.",
+   "Va aussi loin que possible, marque une pause, reviens. Change de côté."
+  ]
+ },
+ "squat-barre": {
+  "catalog": "Barbell_Squat",
+  "steps": [
+   "Dans un rack, règle la barre juste sous les épaules et place-la sur le haut du dos.",
+   "Tiens la barre et sors-la en poussant sur les jambes.",
+   "Recule, pieds à largeur d'épaules, pointes légèrement ouvertes, dos droit, tête haute.",
+   "Inspire et descends en pliant hanches et genoux jusqu'à passer un peu sous la parallèle.",
+   "Remonte en poussant dans les talons et en expirant."
+  ]
+ },
+ "souleve-de-terre-roumain": {
+  "catalog": "Romanian_Deadlift",
+  "steps": [
+   "Barre devant toi, prise en pronation un peu plus large que les épaules.",
+   "Genoux légèrement fléchis, tibias verticaux, hanches en arrière, dos droit.",
+   "Bras et dos toujours droits, redresse-toi avec les hanches en expirant, sans à-coups.",
+   "Une fois debout, redescends en poussant les hanches en arrière, genoux à peine fléchis, poitrine haute."
+  ]
+ },
+ "hack-squat": {
+  "catalog": "Hack_Squat",
+  "steps": [
+   "Cale le dos contre le dossier et les épaules sous les boudins.",
+   "Pieds à largeur d'épaules sur la plateforme, pointes légèrement ouvertes.",
+   "Libère les sécurités avec les poignées.",
+   "Tends les jambes sans verrouiller les genoux : c'est le départ.",
+   "Inspire et descends jusqu'à passer un peu sous la parallèle, dos collé au dossier.",
+   "Remonte en poussant surtout dans les talons, en expirant."
+  ]
+ },
+ "leg-curl": {
+  "catalog": "Lying_Leg_Curls",
+  "steps": [
+   "Règle la machine et allonge-toi sur le ventre, boudin juste sous les mollets.",
+   "Buste à plat, jambes tendues, mains sur les poignées.",
+   "Expire et ramène les talons aussi haut que possible sans décoller les cuisses. Tiens une seconde.",
+   "Reviens en inspirant."
+  ]
+ },
+ "leg-extension": {
+  "catalog": "Leg_Extensions",
+  "steps": [
+   "Assieds-toi, chevilles sous le boudin, genoux à 90°, mains sur les poignées.",
+   "Tends les jambes avec les quadriceps en expirant, sans bouger le reste du corps. Marque une seconde.",
+   "Redescends lentement en inspirant, sans dépasser 90°."
+  ]
+ },
+ "extension-mollets": {
+  "catalog": "Standing_Calf_Raises",
+  "steps": [
+   "Règle les boudins à ta taille.",
+   "Épaules sous les boudins, avant des pieds sur la cale, talons dans le vide. Redresse-toi, genoux légèrement fléchis mais fixes.",
+   "Monte sur la pointe des pieds le plus haut possible en expirant, tiens une seconde.",
+   "Redescends lentement jusqu'à bien étirer les mollets."
+  ]
+ }
+}

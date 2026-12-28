@@ -1,0 +1,118 @@
+import FitCore
+import Foundation
+import SwiftData
+import UIKit
+
+/// Fiche de free-exercise-db (domaine public), embarquée et en lecture seule.
+struct CatalogEntry: Decodable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    let equipment: String?
+    let mechanic: String?
+    let primary: [String]
+    let secondary: [String]
+    let instructions: [String]
+    let images: Int
+
+    /// Muscles en français, le principal en premier, sans doublon.
+    var muscles: [String] {
+        var result: [String] = []
+        for muscle in (primary + secondary).compactMap({ Catalog.muscleNames[$0] }) where !result.contains(muscle) {
+            result.append(muscle)
+        }
+        return result
+    }
+
+    var equipmentName: String { equipment.flatMap { Catalog.equipmentNames[$0] } ?? "Autre" }
+
+    func image(_ index: Int) -> UIImage? {
+        Bundle.main.url(forResource: "\(id)_\(index)", withExtension: "jpg")
+            .flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+}
+
+struct FrenchSheet: Decodable, Sendable {
+    let catalog: String
+    let steps: [String]
+}
+
+enum Catalog {
+    static let entries: [CatalogEntry] = load("catalog")
+    static let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+    /// Par clé d'exercice du programme.
+    static let french: [String: FrenchSheet] = load("french")
+
+    private static func load<T: Decodable>(_ name: String) -> T {
+        // Fichiers embarqués dans l'app : une erreur ici est un bug de compilation.
+        let url = Bundle.main.url(forResource: name, withExtension: "json")!
+        return try! JSONDecoder().decode(T.self, from: Data(contentsOf: url))
+    }
+
+    static func entry(forKey key: String) -> CatalogEntry? {
+        if let sheet = french[key] { return byID[sheet.catalog] }
+        return key.hasPrefix("lib-") ? byID[String(key.dropFirst(4))] : nil
+    }
+
+    static let muscleNames = [
+        "chest": "Pectoraux", "lats": "Dos", "middle back": "Dos", "lower back": "Lombaires",
+        "shoulders": "Épaules", "traps": "Trapèzes", "biceps": "Biceps", "triceps": "Triceps",
+        "forearms": "Avant-bras", "abdominals": "Abdominaux", "quadriceps": "Quadriceps",
+        "hamstrings": "Ischio-jambiers", "glutes": "Fessiers", "calves": "Mollets",
+        "abductors": "Abducteurs", "adductors": "Adducteurs", "neck": "Cou",
+    ]
+    static let allMuscles = Set(muscleNames.values).sorted()
+
+    static let equipmentNames = [
+        "body only": "Poids du corps", "barbell": "Barre", "dumbbell": "Haltères", "cable": "Poulie",
+        "machine": "Machine", "kettlebells": "Kettlebell", "bands": "Élastique",
+        "medicine ball": "Médecine-ball", "exercise ball": "Swiss ball", "foam roll": "Rouleau",
+        "e-z curl bar": "Barre EZ", "other": "Autre",
+    ]
+}
+
+extension Store {
+    /// L'exercice de la base correspondant à une fiche, créé au besoin.
+    static func exercise(for entry: CatalogEntry, in context: ModelContext) throws -> Exercise {
+        let keys = Catalog.french.filter { $0.value.catalog == entry.id }.keys.sorted() + ["lib-\(entry.id)"]
+        let all = try context.fetch(FetchDescriptor<Exercise>())
+        for key in keys {
+            if let found = all.first(where: { $0.key == key }) { return found }
+        }
+        let exercise = Exercise(
+            key: "lib-\(entry.id)", name: entry.name, muscles: entry.muscles, equipment: entry.equipmentName,
+            increment: entry.equipment == "dumbbell" || entry.mechanic == "isolation" ? 1 : 2.5
+        )
+        context.insert(exercise)
+        return exercise
+    }
+
+    static func append(_ exercise: Exercise, to template: WorkoutTemplate, in context: ModelContext) {
+        let item = TemplateExercise(
+            position: (template.exercises.map(\.position).max() ?? -1) + 1,
+            sets: 3, repMin: 9, repMax: 12, restSeconds: 90
+        )
+        context.insert(item)
+        item.exercise = exercise
+        item.template = template
+        try? context.save()
+    }
+
+    /// Séances terminées d'un exercice avec au moins une série faite, de la plus ancienne à la plus récente.
+    static func history(of exercise: Exercise) -> [(date: Date, sets: [PerformedSet])] {
+        exercise.sessionUses
+            .compactMap { entry in
+                guard let session = entry.session, session.endedAt != nil, !entry.done.isEmpty else { return nil }
+                return (date: session.startedAt, sets: entry.done)
+            }
+            .sorted { $0.date < $1.date }
+    }
+
+    static func weeklyVolume(_ sessions: [WorkoutSession], week: DateInterval) -> [String: Double] {
+        Volume.perMuscle(
+            sessions
+                .filter { $0.endedAt != nil && $0.startedAt >= week.start && $0.startedAt < week.end }
+                .flatMap(\.exercises)
+                .map { (muscles: $0.exercise?.muscles ?? [], sets: $0.done.count) }
+        )
+    }
+}

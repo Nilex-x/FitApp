@@ -198,6 +198,7 @@ private struct ExercisePicker: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
     @State private var equipment = "Machine"
+    @State private var muscle = "Pectoraux"
 
     var body: some View {
         NavigationStack {
@@ -208,9 +209,12 @@ private struct ExercisePicker: View {
                         Picker("Matériel", selection: $equipment) {
                             ForEach(["Barre", "Haltères", "Machine", "Poulie", "Élastique", "Poids du corps"], id: \.self) { Text($0) }
                         }
+                        Picker("Muscle principal", selection: $muscle) {
+                            ForEach(Catalog.allMuscles, id: \.self) { Text($0) }
+                        }
                         Button("Créer « \(name) »") {
                             let exercise = Exercise(
-                                key: "perso-\(UUID().uuidString)", name: name, muscles: [], equipment: equipment,
+                                key: "perso-\(UUID().uuidString)", name: name, muscles: [muscle], equipment: equipment,
                                 increment: equipment == "Haltères" ? 1 : 2.5
                             )
                             context.insert(exercise)
@@ -225,6 +229,19 @@ private struct ExercisePicker: View {
                         .foregroundStyle(Theme.text)
                         .listRowBackground(Theme.card)
                 }
+                if !name.isEmpty {
+                    let used = Set(exercises.compactMap { Catalog.entry(forKey: $0.key)?.id })
+                    Section("Bibliothèque") {
+                        ForEach(Catalog.entries.filter { !used.contains($0.id) && $0.name.localizedStandardContains(name) }) { entry in
+                            Button(entry.name) {
+                                if let exercise = try? Store.exercise(for: entry, in: context) { add(exercise) }
+                            }
+                            .frame(minHeight: 44)
+                            .foregroundStyle(Theme.text)
+                        }
+                    }
+                    .listRowBackground(Theme.card)
+                }
             }
             .screenBackground()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always),
@@ -236,14 +253,7 @@ private struct ExercisePicker: View {
     }
 
     private func add(_ exercise: Exercise) {
-        let item = TemplateExercise(
-            position: (template.exercises.map(\.position).max() ?? -1) + 1,
-            sets: 3, repMin: 9, repMax: 12, restSeconds: 90
-        )
-        context.insert(item)
-        item.exercise = exercise
-        item.template = template
-        try? context.save()
+        Store.append(exercise, to: template, in: context)
         dismiss()
     }
 }
