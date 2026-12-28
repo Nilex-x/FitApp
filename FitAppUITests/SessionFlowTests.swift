@@ -74,8 +74,8 @@ final class SessionFlowTests: XCTestCase {
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS '2 séries'")).firstMatch
         XCTAssertTrue(scrollTo(row, app))
         row.tap()
-        app.buttons["Supprimer la séance"].tap()
-        app.buttons["Supprimer"].tap()
+        app.buttons["Mettre à la corbeille"].tap()
+        app.sheets.buttons["Mettre à la corbeille"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Calendrier"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Programmes"].tap()
@@ -371,6 +371,52 @@ final class SessionFlowTests: XCTestCase {
         app.buttons["Alternatives"].tap()
         XCTAssertTrue(app.navigationBars["Alternatives · Pectoraux"].waitForExistence(timeout: 5))
         snapshot(app, "44-alternatives")
+    }
+
+    @MainActor
+    func testCorrectionCorbeilleEtCopiesLocales() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES", "-backupEvery", "1"]
+        app.launch()
+        startPush(app)
+        app.buttons["Valider la série 1"].firstMatch.tap()
+        app.swipeUp(velocity: .fast)
+        let finish = app.buttons["Terminer la séance"]
+        while !finish.isHittable { app.swipeUp(velocity: .fast) }
+        finish.tap()
+        app.buttons["Enregistrer"].tap()
+        let reminder = app.buttons.containing(NSPredicate(format: "label CONTAINS 'sans export'")).firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        snapshot(app, "50-rappel")
+
+        let last = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Dernière séance'")).firstMatch
+        XCTAssertTrue(scrollTo(last, app))
+        last.tap()
+        app.buttons["Corriger"].tap()
+        XCTAssertTrue(app.navigationBars["Corriger"].waitForExistence(timeout: 5))
+        snapshot(app, "51-correction")
+        app.buttons["Enregistrer"].tap()
+        let remove = app.buttons["Mettre à la corbeille"]
+        XCTAssertTrue(scrollTo(remove, app))
+        remove.tap()
+        app.sheets.buttons["Mettre à la corbeille"].firstMatch.tap()
+
+        app.buttons["Sauvegarde"].tap()
+        let trash = app.buttons["Corbeille"]
+        XCTAssertTrue(scrollTo(trash, app))
+        snapshot(app, "52-sauvegarde")
+        trash.tap()
+        XCTAssertTrue(app.buttons["Restaurer"].waitForExistence(timeout: 5))
+        snapshot(app, "53-corbeille")
+        app.buttons["Restaurer"].tap()
+        XCTAssertTrue(app.staticTexts["La corbeille est vide."].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Copies locales"].tap()
+        let copy = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Après séance'")).firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        copy.tap()
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5))
+        snapshot(app, "54-apercu")
     }
 
     @MainActor

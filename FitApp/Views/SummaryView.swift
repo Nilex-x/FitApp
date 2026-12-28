@@ -93,11 +93,16 @@ struct SummaryView: View {
 
     /// L'écran ne se ferme et Santé n'est écrit qu'une fois la séance enregistrée.
     private func record() {
-        let start = session.startedAt, end = Date.now
+        let start = session.startedAt, end = Date.now, name = session.name
         do {
             let kept = try Store.finish(session, in: context, now: end)
             close()
-            if kept { Task { await HealthService.saveWorkout(start: start, end: end) } }
+            if kept {
+                LocalBackups.shared.snapshot(context, reason: "Après séance")
+                if HealthService.isEnabled {
+                    Task { await HealthSync.shared.send(name: name, start: start, end: end) }
+                }
+            }
         } catch {
             saveError = error.localizedDescription
         }

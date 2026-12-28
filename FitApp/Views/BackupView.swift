@@ -17,10 +17,15 @@ struct ExportFile: FileDocument {
     }
 }
 
+extension Backup: Identifiable {
+    var id: Date { createdAt }
+}
+
 struct BackupView: View {
     @Environment(\.modelContext) private var context
     @AppStorage("lastBackup") private var lastBackup = 0.0
     @AppStorage("restoreCount") private var restoreCount = 0
+    @AppStorage("backupEvery") private var backupEvery = 5
     @State private var file: ExportFile?
     @State private var type = UTType.json
     @State private var exporting = false
@@ -33,7 +38,7 @@ struct BackupView: View {
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Sauvegarder").font(.headline)
-                    Text("Programmes, carnet et pesées. Range le fichier hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
+                    Text("Programmes, carnet, corbeille, pesées et préférences. Le fichier n'est pas chiffré. Range-le hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     if lastBackup > 0 {
                         Text("Dernière sauvegarde : \(Date(timeIntervalSince1970: lastBackup).formatted(date: .long, time: .shortened))")
@@ -42,6 +47,8 @@ struct BackupView: View {
                     PrimaryButton(title: "Exporter la sauvegarde") {
                         export(.json) { try Store.backup(from: context).encoded() }
                     }
+                    Stepper(backupEvery == 0 ? "Pas de rappel" : backupEvery == 1 ? "Rappel après chaque séance" : "Rappel toutes les \(backupEvery) séances",
+                            value: $backupEvery, in: 0...30)
                     Button("Exporter les séries en CSV") {
                         // La marque d'ordre des octets fait lire les accents aux tableurs.
                         export(.commaSeparatedText) { Data(("\u{FEFF}" + (try Store.performanceCSV(from: context))).utf8) }
@@ -56,6 +63,22 @@ struct BackupView: View {
                     Button("Choisir une sauvegarde") { importing = true }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .buttonStyle(.bordered)
+                }
+                .card()
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Sur cet iPhone").font(.headline)
+                    Text("Des copies sont faites après chaque séance, avant une restauration et avant une correction. Les \(LocalBackups.limit) dernières sont gardées. Elles disparaissent avec l'app et ne remplacent pas un export.")
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                    NavigationLink {
+                        LocalBackupsView { pending = $0 }
+                    } label: {
+                        Label("Copies locales", systemImage: "clock.arrow.circlepath").frame(minHeight: 44)
+                    }
+                    NavigationLink {
+                        TrashView()
+                    } label: {
+                        Label("Corbeille", systemImage: "trash").frame(minHeight: 44)
+                    }
                 }
                 .card()
                 if let message { Text(message).card() }
@@ -82,12 +105,8 @@ struct BackupView: View {
                 message = error.localizedDescription
             }
         }
-        .confirmationDialog(
-            pending.map { "Sauvegarde du \($0.createdAt.formatted(date: .long, time: .shortened)) : \($0.sessions.count) séance(s), \($0.weights.count) pesée(s). Tes programmes actuels seront remplacés, ainsi que les notes et réglages de machine présents dans la sauvegarde." } ?? "",
-            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-            titleVisibility: .visible
-        ) {
-            Button("Restaurer", role: .destructive) { restore() }
+        .sheet(item: $pending) { backup in
+            RestorePreviewView(backup: backup) { restore(backup) }
         }
     }
 
@@ -108,9 +127,10 @@ struct BackupView: View {
         return try Backup.decode(Data(contentsOf: url))
     }
 
-    private func restore() {
-        guard let backup = pending else { return }
+    private func restore(_ backup: Backup) {
         pending = nil
+        // L'état d'avant reste récupérable dans les copies locales.
+        LocalBackups.shared.snapshot(context, reason: "Avant restauration")
         do {
             let added = try Store.restore(backup, into: context)
             HealthService.resetWeightSync()

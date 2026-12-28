@@ -6,6 +6,8 @@ struct SessionDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDelete = false
+    @State private var editing = false
+    @State private var health = HealthSync.shared
     /// Séances similaires terminées avant celle-ci, la plus récente d'abord.
     @State private var similar: [WorkoutSession] = []
 
@@ -28,6 +30,9 @@ struct SessionDetailView: View {
                 if let note = session.note {
                     Text(note).card()
                 }
+                if let entry = health.entry(start: session.startedAt) {
+                    HealthWriteRow(entry: entry).card()
+                }
                 ForEach(session.ordered.filter { $0.sets.contains { $0.completedAt != nil } }) { entry in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(entry.exercise?.name ?? "").font(.headline)
@@ -43,22 +48,25 @@ struct SessionDetailView: View {
                     }
                     .card()
                 }
-                Button("Supprimer la séance", role: .destructive) { confirmDelete = true }
+                Button("Mettre à la corbeille", role: .destructive) { confirmDelete = true }
                     .frame(minHeight: 44)
             }
             .padding()
         }
         .screenBackground()
         .navigationTitle(session.name)
+        .toolbar { Button("Corriger") { editing = true } }
+        .sheet(isPresented: $editing) { SessionCorrectionView(session: session) }
         .onAppear {
             similar = Array(Store.finishedSessions(since: .distantPast, before: session.startedAt, in: context)
                 .lazy.filter { $0.isSimilar(to: session) }.prefix(30))
         }
-        .confirmationDialog("Supprimer définitivement cette séance ?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Supprimer", role: .destructive) {
+        .confirmationDialog("Mettre cette séance à la corbeille ? Tu pourras la restaurer pendant 30 jours. La copie dans Santé reste.",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Mettre à la corbeille", role: .destructive) {
                 dismiss()
-                context.delete(session)
-                context.saveReporting()
+                do { try Trash.shared.move(session, in: context) }
+                catch { SaveErrors.shared.message = error.localizedDescription }
             }
         }
     }

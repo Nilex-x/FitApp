@@ -8,7 +8,8 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 | V1.2 | Progression directement exploitable | Développée, à valider sur iPhone |
 | V1.3 | Accueil et statistiques | Développée, à valider sur iPhone ([conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8)) |
 | V1.4 | Programmes et cycles | Développée, à valider sur iPhone |
-| V1.5 et suivantes | Voir la roadmap | À faire |
+| V1.5 | Fiabilité, santé et données | Développée, à valider sur iPhone |
+| V2.0 | Coach et personnalisation | Design à valider |
 
 ## V1.1
 
@@ -98,3 +99,24 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [ ] Les trois séances sont bien dans « Programme principal » après la mise à jour
 - [ ] Import et export par Fichiers et AirDrop
 - [ ] Un cycle sur deux vraies semaines
+
+## V1.5
+
+### Livré
+
+- [x] Rappel de sauvegarde après un nombre de séances réglable
+- [x] Copies locales (10 dernières) avec date, raison et contenu
+- [x] Aperçu avant restauration : ajouté, gardé, remplacé
+- [x] Correction d'une séance terminée ; corbeille de 30 jours
+- [x] État des envois vers Santé et nouvelle tentative sans doublon
+- [x] Sauvegarde en version 7 : préférences et corbeille incluses (pas de nouveau schéma)
+
+### Non fait
+
+- Verrouillage Face ID et chiffrement de l'export (« à envisager » dans la roadmap) : l'export reste en clair
+
+### À vérifier sur iPhone
+
+- [ ] Envoi vers Santé, refus d'autorisation puis « Réessayer » : une seule séance dans Santé
+- [ ] Restaurer une copie locale
+- [ ] Fluidité en fin de séance avec un gros historique (copie automatique)
