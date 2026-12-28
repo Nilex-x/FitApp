@@ -1,22 +1,72 @@
 import FitCore
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
-private let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
-private func weekdayName(_ day: Int) -> String {
+let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
+func weekdayName(_ day: Int) -> String {
     ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"][day - 1]
 }
 
+/// Les séances du programme actif ; les autres programmes sont à un geste.
 struct ProgramsView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
-    @State private var path: [WorkoutTemplate] = []
-    @State private var toDelete: WorkoutTemplate?
+    @Query(filter: #Predicate<Program> { $0.isActive }) private var active: [Program]
+    @State private var path = NavigationPath()
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                ForEach(templates) { template in
+            Group {
+                if let program = active.first {
+                    ProgramTemplatesView(program: program) { path.append($0) }
+                } else {
+                    ContentUnavailableView("Aucun programme actif", systemImage: "list.bullet.rectangle")
+                }
+            }
+            .screenBackground()
+            .navigationTitle("Programmes")
+            .navigationDestination(for: WorkoutTemplate.self) { TemplateEditorView(template: $0) }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        ProgramListView()
+                    } label: {
+                        Label("Tous les programmes", systemImage: "square.stack")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        EquipmentView()
+                    } label: {
+                        Label("Mon matériel", systemImage: "wrench.and.screwdriver")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Les séances d'un programme et son cycle.
+struct ProgramTemplatesView: View {
+    let program: Program
+    let created: (WorkoutTemplate) -> Void
+    @Environment(\.modelContext) private var context
+    @State private var toDelete: WorkoutTemplate?
+    @State private var importing = false
+    @State private var file: ExportFile?
+    @State private var exporting = false
+    @State private var message: String?
+
+    var body: some View {
+        List {
+            Section(program.name + (program.isActive ? " · actif" : "")) {
+                NavigationLink {
+                    CycleView(program: program)
+                } label: {
+                    Label(cycleSummary, systemImage: "repeat").frame(minHeight: 44)
+                }
+                .listRowBackground(Theme.card)
+                ForEach(program.ordered) { template in
                     NavigationLink(value: template) {
                         VStack(alignment: .leading) {
                             Text(template.name).font(.title3.bold())
@@ -31,34 +81,73 @@ struct ProgramsView: View {
                     .listRowBackground(Theme.card)
                     .swipeActions {
                         Button("Supprimer") { toDelete = template }.tint(.red)
+                        Button("Exporter") { export(template) }
                     }
                 }
-            }
-            .screenBackground()
-            .navigationTitle("Programmes")
-            .navigationDestination(for: WorkoutTemplate.self) { TemplateEditorView(template: $0) }
-            .toolbar {
-                Button("Nouveau", systemImage: "plus") {
-                    let template = WorkoutTemplate(
-                        name: "Nouvelle séance", weekdays: [],
-                        position: (templates.map(\.position).max() ?? -1) + 1
-                    )
-                    context.insert(template)
-                    context.saveReporting()
-                    path.append(template)
-                }
-            }
-            .confirmationDialog("Supprimer ce programme ? Ton carnet est conservé.",
-                                isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
-                                titleVisibility: .visible) {
-                Button("Supprimer", role: .destructive) {
-                    if let toDelete { context.delete(toDelete) }
-                    toDelete = nil
-                    context.saveReporting()
+                Button("Importer une séance", systemImage: "square.and.arrow.down") { importing = true }
+                    .frame(minHeight: 44)
+                    .listRowBackground(Theme.card)
+                if let message {
+                    Text(message).listRowBackground(Theme.card)
                 }
             }
         }
+        .screenBackground()
+        .toolbar {
+            Button("Nouveau", systemImage: "plus") {
+                let template = WorkoutTemplate(
+                    name: "Nouvelle séance", weekdays: [],
+                    position: (program.templates.map(\.position).max() ?? -1) + 1
+                )
+                context.insert(template)
+                template.program = program
+                context.saveReporting()
+                created(template)
+            }
+        }
+        .confirmationDialog("Supprimer cette séance ? Ton carnet est conservé.",
+                            isPresented: Binding(get: { toDelete != nil }, set: { if !$0 { toDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) {
+                if let toDelete { context.delete(toDelete) }
+                toDelete = nil
+                context.saveReporting()
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            do {
+                try Store.importFile(try readProgramFile(result.get()), into: program, in: context)
+                message = "Séance importée."
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+        .fileExporter(isPresented: $exporting, document: file, contentType: .json,
+                      defaultFilename: "FitApp-séance") { result in
+            if case .failure(let error) = result { message = error.localizedDescription }
+        }
     }
+
+    private var cycleSummary: String {
+        guard let current = program.currentWeek() else { return "Pas de cycle" }
+        return "Semaine \(current.index + 1) sur \(program.cycle.count) · \(current.week.summary)"
+    }
+
+    private func export(_ template: WorkoutTemplate) {
+        do {
+            file = ExportFile(data: try Store.export([template], name: template.name, cycle: []))
+            exporting = true
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
+
+func readProgramFile(_ url: URL) throws -> ProgramFile {
+    // Un fichier hors de l'app n'est lisible qu'entre ces deux appels.
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    return try ProgramFile.decode(Data(contentsOf: url))
 }
 
 struct TemplateEditorView: View {
@@ -100,6 +189,7 @@ struct TemplateEditorView: View {
                         VStack(alignment: .leading) {
                             Text(item.exercise?.name ?? "")
                             Text("\(item.sets)×\(item.repMin)-\(item.repMax) · \(formatDuration(Double(item.restSeconds)))"
+                                 + (item.kind.flatMap(SetKind.init).map { " · \($0.label)" } ?? "")
                                  + (item.supersetGroup == nil ? "" : " · superset"))
                                 .font(.caption).foregroundStyle(Theme.secondary)
                         }
@@ -145,9 +235,22 @@ struct TemplateExerciseView: View {
         Form {
             Section {
                 Stepper("Séries : \(item.sets)", value: $item.sets, in: 1...10)
-                Stepper("Reps min : \(item.repMin)", value: $item.repMin, in: 1...item.repMax)
-                Stepper("Reps max : \(item.repMax)", value: $item.repMax, in: item.repMin...50)
+                let unit = item.kind == SetKind.isometric.rawValue ? "Secondes" : "Reps"
+                Stepper("\(unit) min : \(item.repMin)", value: $item.repMin, in: 1...item.repMax)
+                Stepper("\(unit) max : \(item.repMax)", value: $item.repMax, in: item.repMin...50)
                 Stepper("Repos : \(formatDuration(Double(item.restSeconds)))", value: $item.restSeconds, in: 0...600, step: 15)
+            }
+            .listRowBackground(Theme.card)
+
+            Section {
+                Picker("Type de série", selection: Binding(
+                    get: { item.kind.flatMap(SetKind.init) ?? .normal },
+                    set: { item.kind = $0 == .normal ? nil : $0.rawValue })) {
+                    ForEach(SetKind.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } footer: {
+                let kind = item.kind.flatMap(SetKind.init) ?? .normal
+                Text(kind.rule + (kind == .dropset || kind == .restPause ? " Ajoutée après les séries prévues." : ""))
             }
             .listRowBackground(Theme.card)
 

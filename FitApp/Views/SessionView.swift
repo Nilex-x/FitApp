@@ -16,6 +16,7 @@ struct SessionView: View {
     @State private var confirmAbandon = false
     @State private var validations = 0
     @State private var replacing: SessionExercise?
+    @State private var alternatives: SessionExercise?
     @State private var organizing = false
     @State private var editingSettings: Exercise?
     /// Dernière validation annulée, pour pouvoir la rétablir.
@@ -85,7 +86,8 @@ struct SessionView: View {
                 }
             }
             .screenBackground()
-            .navigationTitle(session.isDeload ? "\(session.name) (décharge)" : session.name)
+            .navigationTitle(session.isDeload ? "\(session.name) (décharge)"
+                             : session.cycleWeek.map { "\(session.name) · semaine \($0)" } ?? session.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
@@ -158,6 +160,14 @@ struct SessionView: View {
             OrganizeSessionView(session: session)
         }
         .sheet(item: $editingSettings) { ExerciseSettingsView(exercise: $0) }
+        .sheet(item: $alternatives) { entry in
+            if let exercise = entry.exercise {
+                AlternativesView(exercise: exercise) {
+                    undone = nil
+                    Store.replace(entry, with: $0, in: context)
+                }
+            }
+        }
         .sheet(item: $replacing) { entry in
             if let exercise = entry.exercise {
                 ReplacementView(exercise: exercise) {
@@ -311,6 +321,21 @@ struct SessionView: View {
                 Spacer()
                 Menu {
                     Button("Réglages et note", systemImage: "slider.horizontal.3") { editingSettings = entry.exercise }
+                    if entry.exercise?.muscles.isEmpty == false, entry.sets.contains(where: { $0.completedAt == nil }) {
+                        Button("Alternatives", systemImage: "arrow.triangle.swap") { alternatives = entry }
+                    }
+                    let typed = entry.workSets.filter { $0.completedAt == nil }
+                    if !typed.isEmpty {
+                        Menu("Type de série", systemImage: "tag") {
+                            ForEach(typed) { set in
+                                Menu("\(set.title) · \(set.setKind.label)") {
+                                    ForEach(SetKind.allCases, id: \.self) { kind in
+                                        Button(kind.label) { Store.setKind(kind, of: set, in: context) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
                     Button("Ajouter un échauffement", systemImage: "flame") { Store.addWarmup(to: entry, in: context) }
                     if entry.sets.contains(where: { $0.isWarmup && $0.completedAt == nil }) {
@@ -377,6 +402,10 @@ struct SessionView: View {
                 if set.isWarmup {
                     Label("Échauffement", systemImage: "flame").font(.caption.bold()).foregroundStyle(Theme.alert)
                 }
+                if !set.isWarmup, set.setKind != .normal {
+                    Label(set.setKind == .isometric ? "Isométrie · secondes" : set.setKind.label, systemImage: "tag")
+                        .font(.caption.bold()).foregroundStyle(Theme.accent)
+                }
                 SetRow(set: set, increment: entry.exercise?.increment ?? 2.5, asksEffort: !quickEntry, typing: $typing,
                        changeWeight: { changeWeight(of: set, in: entry, to: $0) },
                        toggle: { toggle(set, in: entry) })
@@ -424,7 +453,11 @@ struct SessionView: View {
         // Un repos encore en cours continue : saisir une autre série ne le remet pas à zéro.
         let resting = (rest.timer?.remaining(at: .now) ?? 0) > 0
         guard !resting, entry.restSeconds > 0, session.needsRest(after: set) else { return }
-        startRest(after: set, duration: entry.restSeconds)
+        // Un dropset s'enchaîne ; un rest-pause ne laisse que quelques secondes.
+        let next = session.nextSet
+        let chained = next?.sessionExercise === entry ? next?.setKind : nil
+        guard chained != .dropset else { return }
+        startRest(after: set, duration: chained == .restPause ? 15 : entry.restSeconds)
     }
 }
 

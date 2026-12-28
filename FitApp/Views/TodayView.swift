@@ -8,7 +8,13 @@ struct TodayView: View {
     let open: (WorkoutSession) -> Void
 
     @Environment(\.modelContext) private var context
-    @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
+    @Query(sort: \WorkoutTemplate.position) private var allTemplates: [WorkoutTemplate]
+    @Query(filter: #Predicate<Program> { $0.isActive }) private var programs: [Program]
+    private var templates: [WorkoutTemplate] { allTemplates.active }
+    /// Dernière séance manquée écartée, au format 20261228.
+    @AppStorage("missedDismissed") private var missedDismissed = 0
+    /// Dernière semaine de cycle dont l'annonce a été fermée.
+    @AppStorage("cycleSeen") private var cycleSeen = ""
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt != nil },
            sort: \WorkoutSession.startedAt, order: .reverse) private var history: [WorkoutSession]
     @Query private var days: [PlannedDay]
@@ -38,6 +44,8 @@ struct TodayView: View {
                         }
                         overview
                     } else {
+                        cycleCard
+                        missedCard
                         if deloadDue { deloadCard }
                         if deloadActive {
                             Label("Semaine de décharge : moins de séries, mêmes charges.", systemImage: "leaf")
@@ -89,6 +97,55 @@ struct TodayView: View {
                 }
             }
         }
+    }
+
+    /// Le changement de semaine est annoncé une fois, puis rappelé dans la bannière.
+    @ViewBuilder
+    private var cycleCard: some View {
+        if let program = programs.first, let current = program.currentWeek() {
+            let monday = Calendar.isoWeek.dateInterval(of: .weekOfYear, for: .now)!.start
+            let key = "\(program.uid)-\(Calendar.isoWeek.dayKey(monday))"
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Cycle · semaine \(current.index + 1) sur \(program.cycle.count)").font(.headline)
+                Text(current.week.summary.capitalizedSentence).foregroundStyle(Theme.secondary)
+                if cycleSeen != key {
+                    Button("Compris") { cycleSeen = key }.frame(minHeight: 44)
+                }
+            }
+            .card()
+        }
+    }
+
+    /// Une séance manquée se replace à la main, ou pas du tout.
+    @ViewBuilder
+    private var missedCard: some View {
+        if let missed = Store.missedSession(templates, days: days, sessions: Array(history.prefix(30)),
+                                            dismissed: missedDismissed) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(missed.template.name) non faite \(missed.date.formatted(.dateTime.weekday(.wide)))")
+                    .font(.headline).foregroundStyle(Theme.alert)
+                Button("La faire aujourd’hui") {
+                    plan(.now, missed.template.name)
+                    missedDismissed = missed.day
+                }
+                .frame(minHeight: 44)
+                if let free = Store.nextFreeDay(templates, days: days) {
+                    Button("La placer \(free.formatted(.dateTime.weekday(.wide).day().month()))") {
+                        plan(free, missed.template.name)
+                        missedDismissed = missed.day
+                    }
+                    .frame(minHeight: 44)
+                }
+                Button("Laisser tomber") { missedDismissed = missed.day }.frame(minHeight: 44)
+            }
+            .card()
+        }
+    }
+
+    private func plan(_ date: Date, _ workout: String) {
+        do { try Store.setPlan(Calendar.isoWeek.dayKey(date), workout: workout, in: context) }
+        catch { SaveErrors.shared.message = error.localizedDescription }
+        context.saveReporting()
     }
 
     /// La semaine et la dernière séance ; le carnet complet est dans le calendrier.
@@ -191,15 +248,21 @@ private struct PlanCard: View {
 
     private func load() {
         var result: [PersistentIdentifier: String] = [:]
+        let load = template.program?.currentWeek()?.week.load ?? 0
         for item in template.ordered {
             guard let exercise = item.exercise else { continue }
             let previous = Store.lastPerformance(of: exercise)
             let recommendation = Store.recommendation(
                 for: exercise, repMin: item.repMin, repMax: item.repMax, plannedSets: item.sets, performed: previous)
+                .adjusted(load: load, step: exercise.increment)
             if recommendation.reason != .noWeight, recommendation.strategy != .manual {
                 result[item.id] = recommendation.advice.message
             }
         }
         advice = result
     }
+}
+
+private extension String {
+    var capitalizedSentence: String { prefix(1).uppercased() + dropFirst() }
 }

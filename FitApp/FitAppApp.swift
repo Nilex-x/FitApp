@@ -9,7 +9,11 @@ struct FitAppApp: App {
 
     init() {
         // Lu avant la création du chrono partagé : un test ne doit pas hériter du repos du précédent.
-        if Self.isUITest { UserDefaults.standard.removeObject(forKey: "restState") }
+        if Self.isUITest {
+            for key in ["restState", "equipment", "missedDismissed", "cycleSeen"] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
         do {
             container = try Store.makeContainer(inMemory: Self.isUITest)
             try Store.seedIfNeeded(container.mainContext)

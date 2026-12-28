@@ -7,7 +7,8 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 | V1.1 | Séance fluide et modifiable | Mergée ([PR #3](https://github.com/Nilex-x/FitApp/pull/3)), à valider sur iPhone |
 | V1.2 | Progression directement exploitable | Développée, à valider sur iPhone |
 | V1.3 | Accueil et statistiques | Développée, à valider sur iPhone ([conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8)) |
-| V1.4 et suivantes | Voir la roadmap | À faire |
+| V1.4 | Programmes et cycles | Développée, à valider sur iPhone |
+| V1.5 et suivantes | Voir la roadmap | À faire |
 
 ## V1.1
 
@@ -78,3 +79,22 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [ ] La carte musculaire est lisible et les groupes sont reconnaissables
 - [ ] Fluidité avec un long historique (mesures faites sur simulateur seulement)
 - [ ] Grandes tailles de texte et VoiceOver sur le calendrier et la carte
+
+## V1.4
+
+### Livré
+
+- [x] Plusieurs programmes : activation, duplication, archivage
+- [x] Cycles de 2 à 8 semaines (séries, reps, charge en %), annoncés sur l'accueil et en séance
+- [x] Séance manquée : la faire aujourd'hui, la replacer ou la laisser
+- [x] Types de séries : AMRAP, dropset, rest-pause, isométrie, unilatéral, avec leur règle de calcul
+- [x] Import et export d'un programme ou d'une séance, sans notes ni réglages personnels
+- [x] Matériel disponible, pris en compte par les alternatives, la bibliothèque et le coach
+- [x] Migration SwiftData V6 → V7 et sauvegarde en version 6
+
+### À vérifier sur iPhone
+
+- [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
+- [ ] Les trois séances sont bien dans « Programme principal » après la mise à jour
+- [ ] Import et export par Fichiers et AirDrop
+- [ ] Un cycle sur deux vraies semaines

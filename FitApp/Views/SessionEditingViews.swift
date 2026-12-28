@@ -83,6 +83,8 @@ struct ExercisePickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var search = ""
+    @AppStorage(Equipment.key) private var equipment = ""
+    @State private var mine = true
 
     private func matches(_ name: String) -> Bool { search.isEmpty || name.localizedStandardContains(search) }
 
@@ -90,6 +92,9 @@ struct ExercisePickerView: View {
         let used = Set(exercises.compactMap { Catalog.entry(forKey: $0.key)?.id })
         NavigationStack {
             List {
+                if !equipment.isEmpty {
+                    Toggle("Seulement mon matériel", isOn: $mine).listRowBackground(Theme.card)
+                }
                 Section("Mes exercices") {
                     ForEach(exercises.filter { matches($0.name) }) { exercise in
                         Button(exercise.name) { pick(exercise) }
@@ -97,7 +102,9 @@ struct ExercisePickerView: View {
                 }
                 .listRowBackground(Theme.card)
                 Section("Bibliothèque (noms en anglais)") {
-                    ForEach(Catalog.entries.filter { !used.contains($0.id) && matches($0.name) }) { entry in
+                    ForEach(Catalog.entries.filter {
+                        !used.contains($0.id) && matches($0.name) && (!mine || Equipment.allows($0.equipmentName))
+                    }) { entry in
                         Button(entry.name) {
                             do { pick(try Store.exercise(for: entry, in: context)) }
                             catch { SaveErrors.shared.message = error.localizedDescription }

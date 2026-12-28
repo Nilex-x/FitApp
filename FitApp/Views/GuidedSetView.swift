@@ -26,6 +26,7 @@ struct GuidedSetView: View {
                      (entry.supersetGroup == nil ? "" : " · Superset"))
                     .font(.headline).foregroundStyle(Theme.accent)
                 Text(entry.exercise?.name ?? "Exercice").font(.title.bold())
+                if !set.isWarmup { SetKindMenu(set: set) }
                 Text("Objectif \(entry.repMin)–\(entry.repMax) reps · Repos \(formatDuration(Double(entry.restSeconds)))")
                     .foregroundStyle(Theme.secondary)
                 if let previous {
@@ -47,7 +48,8 @@ struct GuidedSetView: View {
                     adjust("plus", "Plus lourd") { changeWeight((set.weight ?? 0) + increment) }
                 }
                 Divider()
-                Text("Répétitions réussies").font(.subheadline)
+                Text(set.setKind == .isometric ? "Secondes tenues"
+                     : set.setKind == .unilateral ? "Répétitions par côté" : "Répétitions réussies").font(.subheadline)
                 HStack {
                     adjust("minus", "Une rep de moins") { update(max(0, set.reps - 1)) }
                     Text("\(set.reps)").font(.system(size: 44, weight: .bold, design: .rounded))
@@ -176,5 +178,23 @@ struct EffortEditor: View {
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
         }
+    }
+}
+
+/// Type d'une série de travail, modifiable pendant la séance.
+struct SetKindMenu: View {
+    let set: SetEntry
+    @Environment(\.modelContext) private var context
+
+    var body: some View {
+        Menu {
+            ForEach(SetKind.allCases, id: \.self) { kind in
+                Button(kind.label) { Store.setKind(kind, of: set, in: context) }
+            }
+        } label: {
+            Label("Série \(set.setKind.label.lowercased())", systemImage: "tag")
+                .font(.subheadline).frame(minHeight: 44)
+        }
+        .accessibilityLabel("Type de la \(set.title.lowercased()) : \(set.setKind.label)")
     }
 }

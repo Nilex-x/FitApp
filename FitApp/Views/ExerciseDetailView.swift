@@ -8,7 +8,8 @@ struct ExerciseDetailView: View {
     let entry: CatalogEntry?
 
     @Environment(\.modelContext) private var context
-    @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
+    @Query(sort: \WorkoutTemplate.position) private var allTemplates: [WorkoutTemplate]
+    private var templates: [WorkoutTemplate] { allTemplates.active }
     @State private var added: String?
     @State private var history: Store.History = []
     @State private var editingSettings = false

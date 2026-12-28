@@ -37,13 +37,13 @@ public struct Records: Equatable, Sendable {
     public var maxReps: Int?
 
     public init(sessions: [[PerformedSet]]) {
-        let all = sessions.flatMap { $0 }.filter { $0.reps > 0 }
+        let all = sessions.flatMap { $0 }.filter { $0.reps > 0 && $0.kind.countsForRecords }
         maxReps = all.map(\.reps).max()
         maxWeight = all.compactMap(\.weight).max()
         repsAtMaxWeight = all.filter { $0.weight != nil && $0.weight == maxWeight }.map(\.reps).max()
         estimatedMax = all.compactMap { set in set.weight.map { $0 * (1 + Double(set.reps) / 30) } }.max()
         bestSessionVolume = sessions
-            .map { $0.reduce(0) { $0 + ($1.weight ?? 0) * Double($1.reps) } }
+            .map { $0.reduce(0) { $0 + $1.tonnage } }
             .filter { $0 > 0 }.max()
     }
 }

@@ -24,7 +24,11 @@ struct RootView: View {
             }
         }
         .saveErrorAlert()
-        .task { Store.freezePlan(in: context) }
+        .task {
+            do { try Store.ensureProgram(context) }
+            catch { SaveErrors.shared.message = error.localizedDescription }
+            Store.freezePlan(in: context)
+        }
         .fullScreenCover(item: $presented) { SessionView(session: $0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

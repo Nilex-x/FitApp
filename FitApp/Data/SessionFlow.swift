@@ -14,6 +14,8 @@ extension Exercise {
 }
 
 extension SetEntry {
+    var setKind: SetKind { kind.flatMap(SetKind.init) ?? .normal }
+
     var title: String { isWarmup ? "Échauffement" : "Série \(position + 1)" }
 
     var effortDescription: String {

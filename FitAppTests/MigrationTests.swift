@@ -157,3 +157,23 @@ extension MigrationTests {
         #expect(try context.fetchCount(FetchDescriptor<MuscleGoal>()) == 0)
     }
 }
+
+extension MigrationTests {
+    @Test func uneBaseV6RejointUnProgramme() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v6.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV6.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            context.insert(SchemaV6.WorkoutTemplate(name: "Legs", weekdays: [2], position: 0))
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        try Store.ensureProgram(context)
+        let template = try #require(try context.fetch(FetchDescriptor<WorkoutTemplate>()).first)
+        #expect(template.program?.isActive == true && template.weekdays == [2])
+    }
+}

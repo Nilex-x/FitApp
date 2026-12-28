@@ -5,7 +5,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 5
+    static let currentVersion = 6
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -16,6 +16,18 @@ struct Backup: Codable {
     /// Absents des sauvegardes d'avant la version 5.
     var goals: [GoalData]?
     var plannedDays: [DayData]?
+    /// Absents des sauvegardes d'avant la version 6.
+    var programs: [ProgramData]?
+    var equipment: [String]?
+
+    struct ProgramData: Codable {
+        var uid: UUID
+        var name: String
+        var position: Int
+        var isActive, isArchived: Bool
+        var cycle: [CycleWeek]?
+        var cycleStart: Date?
+    }
 
     struct GoalData: Codable {
         var muscle: String
@@ -43,12 +55,14 @@ struct Backup: Codable {
         var position: Int
         var items: [ItemData]
         var uid: UUID?
+        var program: UUID?
     }
 
     struct ItemData: Codable {
         var exercise: String
         var position, sets, repMin, repMax, restSeconds: Int
         var supersetGroup: Int?
+        var kind: String?
     }
 
     struct SessionData: Codable {
@@ -60,6 +74,7 @@ struct Backup: Codable {
         var note: String?
         var entries: [EntryData]
         var templateID: UUID?
+        var cycleWeek: Int?
     }
 
     struct EntryData: Codable {
@@ -68,6 +83,7 @@ struct Backup: Codable {
         var supersetGroup: Int?
         var plannedSets: Int?
         var sets: [SetData]
+        var cycleLoad: Double?
     }
 
     struct SetData: Codable {
@@ -79,6 +95,7 @@ struct Backup: Codable {
         var completedAt: Date?
         var isWarmup: Bool?
         var rir: Int?
+        var kind: String?
     }
 
     struct WeightData: Codable {
@@ -118,10 +135,16 @@ struct Backup: Codable {
     }
 
     /// Les bornes sont celles des réglages de l'app : hors bornes, un écran planterait.
-    private func validate() throws {
+    func validate() throws {
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
         let positions = 0..<10_000
+        let cycles = (programs ?? []).compactMap(\.cycle)
+        guard Set((programs ?? []).map(\.uid)).count == (programs ?? []).count,
+              cycles.allSatisfy({ $0.count <= 12 && $0.allSatisfy { week in
+                  (-10...10).contains(week.sets) && (-20...20).contains(week.reps) && (-50...50).contains(week.load)
+              } })
+        else { throw Failure.invalid("programme hors limites") }
         guard (goals ?? []).allSatisfy({ $0.minimum >= 0 && $0.minimum <= $0.maximum && $0.maximum <= 100 })
         else { throw Failure.invalid("objectif hors limites") }
         // Les échauffements ont des rangs négatifs.
@@ -137,6 +160,9 @@ struct Backup: Codable {
                 else { throw Failure.invalid("réglage de programme hors limites") }
             }
         }
+        guard exercises.allSatisfy({ (0...100).contains($0.increment) }),
+              sessions.flatMap(\.entries).allSatisfy({ (-50...50).contains($0.cycleLoad ?? 0) })
+        else { throw Failure.invalid("charge hors limites") }
         for entry in sessions.flatMap(\.entries) {
             if let key = entry.exercise, !keys.contains(key) { throw Failure.invalid("exercice manquant") }
             guard positions.contains(entry.position),
@@ -182,9 +208,9 @@ extension Store {
                           item.exercise.map {
                               .init(exercise: $0.key, position: item.position, sets: item.sets, repMin: item.repMin,
                                     repMax: item.repMax, restSeconds: item.restSeconds,
-                                    supersetGroup: item.supersetGroup)
+                                    supersetGroup: item.supersetGroup, kind: item.kind)
                           }
-                      }, uid: template.uid)
+                      }, uid: template.uid, program: template.program?.uid)
             },
             // Une séance en cours n'est pas sauvegardée.
             sessions: sessions.compactMap { session in
@@ -199,28 +225,37 @@ extension Store {
                               sets: entry.ordered.map {
                                   .init(position: $0.position, weight: $0.weight, reps: $0.reps,
                                         difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
-                                        completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir)
-                              })
-                    }, templateID: session.templateID
+                                        completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir, kind: $0.kind)
+                              }, cycleLoad: entry.cycleLoad)
+                    }, templateID: session.templateID, cycleWeek: session.cycleWeek
                 )
             },
             weights: weights.map { .init(date: $0.date, kg: $0.kg, source: $0.source, healthUUID: $0.healthUUID) },
             goals: try context.fetch(FetchDescriptor<MuscleGoal>(sortBy: [SortDescriptor(\.muscle)]))
                 .map { .init(muscle: $0.muscle, minimum: $0.minimum, maximum: $0.maximum) },
             plannedDays: try context.fetch(FetchDescriptor<PlannedDay>(sortBy: [SortDescriptor(\.day)]))
-                .map { .init(day: $0.day, workout: $0.workout) }
+                .map { .init(day: $0.day, workout: $0.workout) },
+            programs: try context.fetch(FetchDescriptor<Program>(sortBy: [SortDescriptor(\.position)])).map {
+                .init(uid: $0.uid, name: $0.name, position: $0.position, isActive: $0.isActive,
+                      isArchived: $0.isArchived, cycle: $0.cycle.isEmpty ? nil : $0.cycle, cycleStart: $0.cycleStart)
+            },
+            equipment: Equipment.selected.sorted()
         )
     }
 
     /// Le carnet et les pesées sont fusionnés sans doublon ; les programmes et les réglages
     /// des exercices sont remplacés par ceux de la sauvegarde. Tout ou rien.
     @discardableResult
-    static func restore(_ backup: Backup, into context: ModelContext) throws -> Backup.Summary {
+    static func restore(
+        _ backup: Backup, into context: ModelContext,
+        save: (ModelContext) throws -> Void = { try $0.save() }
+    ) throws -> Backup.Summary {
         // Ce qui attend encore d'être écrit ne doit pas partir avec l'annulation.
         try context.save()
         do {
             let summary = try apply(backup, to: context)
-            try context.save()
+            try save(context)
+            if let equipment = backup.equipment { Equipment.selected = Set(equipment) }
             return summary
         } catch {
             context.rollback()
@@ -247,15 +282,38 @@ extension Store {
         }
 
         for template in try context.fetch(FetchDescriptor<WorkoutTemplate>()) { context.delete(template) }
+        // Aucune écriture avant la fin : les programmes connus sont mis à jour sur place,
+        // car en recréer un avec le même identifiant unique obligerait à enregistrer entre les deux.
+        var existing = Dictionary(uniqueKeysWithValues: try context.fetch(FetchDescriptor<Program>()).map { ($0.uid, $0) })
+        var programs: [UUID: Program] = [:]
+        for data in backup.programs ?? [] {
+            let program: Program
+            if let found = existing.removeValue(forKey: data.uid) {
+                program = found
+                program.name = data.name
+                program.position = data.position
+            } else {
+                program = Program(uid: data.uid, name: data.name, position: data.position)
+                context.insert(program)
+            }
+            program.isActive = data.isActive
+            program.isArchived = data.isArchived
+            program.cycle = data.cycle ?? []
+            program.cycleStart = data.cycleStart
+            programs[data.uid] = program
+        }
+        for program in existing.values { context.delete(program) }
         for data in backup.templates {
             let template = WorkoutTemplate(name: data.name, weekdays: data.weekdays, position: data.position)
             context.insert(template)
             template.uid = data.uid
+            template.program = data.program.flatMap { programs[$0] }
             for value in data.items {
                 let item = TemplateExercise(position: value.position, sets: value.sets, repMin: value.repMin,
                                             repMax: value.repMax, restSeconds: value.restSeconds,
                                             supersetGroup: value.supersetGroup)
                 context.insert(item)
+                item.kind = value.kind
                 item.exercise = exercises[value.exercise]
                 item.template = template
             }
@@ -264,6 +322,8 @@ extension Store {
         // Comme les programmes, objectifs et planning viennent de la sauvegarde. Une ancienne n'y touche pas.
         for data in backup.goals ?? [] { try setGoal(data.muscle, Goal(minimum: data.minimum, maximum: data.maximum), in: context) }
         for data in backup.plannedDays ?? [] { try setPlan(data.day, workout: data.workout, in: context) }
+
+        try ensureProgram(context, save: false)
 
         var summary = Backup.Summary()
         var starts = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.startedAt))
@@ -274,11 +334,13 @@ extension Store {
             session.feeling = data.feeling
             session.note = data.note
             session.templateID = data.templateID
+            session.cycleWeek = data.cycleWeek
             for value in data.entries {
                 let entry = SessionExercise(position: value.position, supersetGroup: value.supersetGroup,
                                             repMin: value.repMin, repMax: value.repMax,
                                             restSeconds: value.restSeconds)
                 context.insert(entry)
+                entry.cycleLoad = value.cycleLoad ?? 0
                 entry.plannedSets = value.plannedSets
                 entry.exercise = value.exercise.flatMap { exercises[$0] }
                 entry.session = session
@@ -290,6 +352,7 @@ extension Store {
                     set.completedAt = row.completedAt
                     set.isWarmup = row.isWarmup ?? false
                     set.rir = row.rir
+                    set.kind = row.kind
                     set.sessionExercise = entry
                 }
             }
@@ -317,7 +380,7 @@ extension Store {
     static func performanceCSV(from context: ModelContext) throws -> String {
         func field(_ text: String) -> String { "\"\(text.replacingOccurrences(of: "\"", with: "\"\""))\"" }
         let day = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge;difficulte;echec_musculaire;echauffement;rir"]
+        var lines = ["date;seance;exercice;serie;charge_kg;reps;decharge;difficulte;echec_musculaire;echauffement;rir;type"]
         let backup = try backup(from: context)
         let names = Dictionary(uniqueKeysWithValues: backup.exercises.map { ($0.key, $0.name) })
         for session in backup.sessions {
@@ -334,6 +397,7 @@ extension Store {
                         "\(set.reps)", session.isDeload ? "oui" : "non",
                         set.difficulty ?? "", set.muscleFailure.map { $0 ? "oui" : "non" } ?? "",
                         warmup ? "oui" : "non", set.rir.map(String.init) ?? "",
+                        set.kind.flatMap(SetKind.init)?.label ?? "",
                     ].joined(separator: ";"))
                 }
             }

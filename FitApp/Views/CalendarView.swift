@@ -5,7 +5,8 @@ import SwiftUI
 /// Mois d'entraînement, repos datés et carnet du mois.
 struct CalendarView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
+    @Query(sort: \WorkoutTemplate.position) private var allTemplates: [WorkoutTemplate]
+    private var templates: [WorkoutTemplate] { allTemplates.active }
     @Query private var days: [PlannedDay]
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt != nil },
            sort: \WorkoutSession.startedAt, order: .reverse) private var sessions: [WorkoutSession]

@@ -61,7 +61,7 @@ extension Store {
         let last = defaults.double(forKey: "planFrozenUntil")
         defer { defaults.set(today.timeIntervalSince1970, forKey: "planFrozenUntil") }
         guard last > 0, let templates = try? context.fetch(FetchDescriptor<WorkoutTemplate>(
-            sortBy: [SortDescriptor(\.position)])) else { return }
+            sortBy: [SortDescriptor(\.position)])).active else { return }
         // Au plus un an de rattrapage.
         var date = max(calendar.startOfDay(for: Date(timeIntervalSince1970: last)),
                        calendar.date(byAdding: .year, value: -1, to: today)!)
