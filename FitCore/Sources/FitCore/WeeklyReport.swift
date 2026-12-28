@@ -8,8 +8,12 @@ public struct WeeklyReport: Equatable, Sendable {
     /// Ressentis des séances : facile, correct, dur.
     public var feelings: [String]
     public var weightChange: Double?
+    /// Objectifs réglés par muscle.
+    public var goals: [String: Goal]
 
-    public init(sessions: Int, sets: Int, muscleSets: [String: Double], feelings: [String], weightChange: Double?) {
+    public init(sessions: Int, sets: Int, muscleSets: [String: Double], feelings: [String], weightChange: Double?,
+                goals: [String: Goal] = Goal.resolved([:])) {
+        self.goals = goals
         self.sessions = sessions
         self.sets = sets
         self.muscleSets = muscleSets
@@ -17,8 +21,8 @@ public struct WeeklyReport: Equatable, Sendable {
         self.weightChange = weightChange
     }
 
-    private func muscles(_ status: Volume.Status) -> String {
-        let names = Volume.tracked.filter { Volume.status(muscleSets[$0] ?? 0) == status }
+    private func muscles(_ matches: (Goal, Double) -> Bool) -> String {
+        let names = goals.keys.sorted().filter { matches(goals[$0]!, muscleSets[$0] ?? 0) }
         return names.isEmpty ? "aucun" : names.joined(separator: ", ")
     }
 
@@ -26,9 +30,9 @@ public struct WeeklyReport: Equatable, Sendable {
         var result = [
             "Séances terminées : \(sessions)",
             "Séries faites : \(sets)",
-            "Muscles sous la cible de 10 séries : \(muscles(.below))",
-            "Muscles dans la cible de 10 à 20 séries : \(muscles(.inRange))",
-            "Muscles au-dessus de 20 séries : \(muscles(.above))",
+            "Muscles sous leur objectif hebdomadaire : \(muscles { $1 < $0.minimum })",
+            "Muscles dans leur objectif : \(muscles { $1 >= $0.minimum && $1 <= $0.maximum })",
+            "Muscles au-dessus de leur objectif : \(muscles { $1 > $0.maximum })",
         ]
         if !feelings.isEmpty {
             let counts = ["facile", "correct", "dur"].compactMap { feeling in

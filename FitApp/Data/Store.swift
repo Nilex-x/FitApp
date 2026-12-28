@@ -7,7 +7,7 @@ enum Store {
     /// `url` sert aux tests qui écrivent sur disque.
     static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: SchemaV5.self),
+            for: Schema(versionedSchema: SchemaV6.self),
             migrationPlan: MigrationPlan.self,
             configurations: url.map { ModelConfiguration(url: $0) }
                 ?? ModelConfiguration(isStoredInMemoryOnly: inMemory)
@@ -70,6 +70,8 @@ enum Store {
     ) -> WorkoutSession {
         let session = WorkoutSession(startedAt: now, name: template.name, isDeload: deload)
         context.insert(session)
+        if template.uid == nil { template.uid = UUID() }
+        session.templateID = template.uid
         for item in template.ordered {
             guard let exercise = item.exercise else { continue }
             let entry = SessionExercise(

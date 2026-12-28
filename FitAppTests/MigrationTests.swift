@@ -136,3 +136,24 @@ extension MigrationTests {
         #expect(set.sessionExercise?.adviceDismissed == false)
     }
 }
+
+extension MigrationTests {
+    @Test func uneBaseV5DevientV6() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "v5.store")
+        try autoreleasepool {
+            let container = try ModelContainer(for: Schema(versionedSchema: SchemaV5.self),
+                                               configurations: ModelConfiguration(url: url))
+            let context = ModelContext(container)
+            context.insert(SchemaV5.WorkoutSession(startedAt: .now, name: "Legs", isDeload: false))
+            context.insert(SchemaV5.WorkoutTemplate(name: "Legs", weekdays: [2], position: 0))
+            try context.save()
+        }
+        let context = ModelContext(try Store.makeContainer(url: url))
+        #expect(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.templateID == nil)
+        #expect(try context.fetch(FetchDescriptor<WorkoutTemplate>()).first?.uid == nil)
+        #expect(try context.fetchCount(FetchDescriptor<MuscleGoal>()) == 0)
+    }
+}

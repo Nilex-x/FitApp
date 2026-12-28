@@ -11,6 +11,9 @@ struct TodayView: View {
     @Query(sort: \WorkoutTemplate.position) private var templates: [WorkoutTemplate]
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt != nil },
            sort: \WorkoutSession.startedAt, order: .reverse) private var history: [WorkoutSession]
+    @Query private var days: [PlannedDay]
+    /// Durée estimée de la séance du jour et sa source.
+    @State private var estimate: String?
     // Secondes depuis 1970 ; 0 = jamais.
     @AppStorage("deloadStart") private var deloadStart = 0.0
     @AppStorage("deloadSnooze") private var deloadSnooze = 0.0
@@ -23,8 +26,7 @@ struct TodayView: View {
     }
 
     var body: some View {
-        let weekday = Calendar.current.component(.weekday, from: .now)
-        let today = templates.first { $0.weekdays.contains(weekday) }
+        let today = Store.template(on: .now, templates, days: days)
         NavigationStack {
             ScrollView {
                 // Paresseux : seules les lignes du carnet visibles sont construites.
@@ -34,6 +36,7 @@ struct TodayView: View {
                             SessionProgress(session: openSession)
                             PrimaryButton(title: "Reprendre") { open(openSession) }
                         }
+                        overview
                     } else {
                         if deloadDue { deloadCard }
                         if deloadActive {
@@ -44,6 +47,7 @@ struct TodayView: View {
                         if templates.isEmpty {
                             ContentUnavailableView("Aucun programme", systemImage: "calendar.badge.plus",
                                 description: Text("Crée une séance dans l’onglet Programmes."))
+                            overview
                         } else {
                             if let today {
                                 todayCard(today)
@@ -51,6 +55,7 @@ struct TodayView: View {
                                 Label("Repos aujourd’hui", systemImage: "moon.stars.fill")
                                     .font(.title2.bold()).card()
                             }
+                            overview
                             Menu {
                                 ForEach(templates) { template in
                                     Button(template.name) { start(template) }.disabled(template.exercises.isEmpty)
@@ -64,28 +69,6 @@ struct TodayView: View {
                             if let today, !today.exercises.isEmpty {
                                 PlanCard(template: today, deload: deloadActive)
                             }
-                        }
-                    }
-                    if !history.isEmpty {
-                        Text("Carnet").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                        ForEach(history) { session in
-                            NavigationLink {
-                                SessionDetailView(session: session)
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(session.name).font(.headline)
-                                        Text(session.startedAt, format: .dateTime.weekday(.wide).day().month())
-                                            .foregroundStyle(Theme.secondary)
-                                    }
-                                    Spacer()
-                                    Text(formatSetCount(session.ordered.reduce(0) { $0 + $1.done.count }))
-                                        .foregroundStyle(Theme.secondary)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.secondary)
-                                }
-                                .card()
-                            }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -108,15 +91,43 @@ struct TodayView: View {
         }
     }
 
+    /// La semaine et la dernière séance ; le carnet complet est dans le calendrier.
+    @ViewBuilder
+    private var overview: some View {
+        NavigationLink {
+            CalendarView()
+        } label: {
+            WeekCard(templates: templates, sessions: Array(history.prefix(30)), days: days)
+        }
+        .buttonStyle(.plain)
+        if let last = history.first {
+            NavigationLink {
+                SessionDetailView(session: last)
+            } label: {
+                LastSessionCard(session: last)
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text("Aucune séance pour l’instant.").foregroundStyle(Theme.secondary).card()
+        }
+    }
+
     private func todayCard(_ template: WorkoutTemplate) -> some View {
         let count = template.exercises.count
         return WorkoutBanner(title: template.name,
                              subtitle: "\(count) exercice\(count > 1 ? "s" : "") · \(formatSetCount(template.exercises.reduce(0) { $0 + $1.sets }))") {
+            if let estimate { Text(estimate).font(.subheadline) }
             if count > 0 {
                 PrimaryButton(title: "Commencer") { start(template) }
             } else {
                 Text("Ajoute un exercice dans Programmes pour commencer.")
             }
+        }
+        .task(id: "\(template.name)-\(history.count)") {
+            let (duration, measured) = Store.estimatedDuration(of: template, in: context)
+            estimate = duration > 0
+                ? "≈ \(formatDurationMinutes(duration)) · " + (measured ? "d’après tes dernières séances" : "d’après le programme")
+                : nil
         }
     }
 

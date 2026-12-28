@@ -6,7 +6,7 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 |---|---|---|
 | V1.1 | Séance fluide et modifiable | Mergée ([PR #3](https://github.com/Nilex-x/FitApp/pull/3)), à valider sur iPhone |
 | V1.2 | Progression directement exploitable | Développée, à valider sur iPhone |
-| V1.3 | Accueil et statistiques | [Proposition de conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8) à valider |
+| V1.3 | Accueil et statistiques | Développée, à valider sur iPhone ([conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8)) |
 | V1.4 et suivantes | Voir la roadmap | À faire |
 
 ## V1.1
@@ -57,3 +57,24 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 - [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
 - [ ] Les données existantes sont intactes après la mise à jour
 - [ ] La carte de recommandation ne gêne pas la saisie en mode guidé
+
+## V1.3
+
+Développée avec les recommandations de la proposition pour les 9 décisions.
+
+### Livré
+
+- [x] Accueil : durée estimée, semaine, dernière séance et son record
+- [x] Calendrier avec repos et séances datés ; le carnet y est déplacé, mois par mois
+- [x] Comparaison de deux séances similaires
+- [x] Graphiques par exercice (4 mesures, 4 périodes) et par muscle
+- [x] Carte musculaire avant/arrière et objectifs par muscle, repris par le coach
+- [x] Records annoncés en fin de séance, à partir de la 4ᵉ séance d'un exercice
+- [x] Migration SwiftData V5 → V6 et sauvegarde en version 5
+
+### À vérifier sur iPhone
+
+- [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
+- [ ] La carte musculaire est lisible et les groupes sont reconnaissables
+- [ ] Fluidité avec un long historique (mesures faites sur simulateur seulement)
+- [ ] Grandes tailles de texte et VoiceOver sur le calendrier et la carte

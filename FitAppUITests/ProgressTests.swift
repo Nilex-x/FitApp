@@ -67,7 +67,7 @@ final class ProgressTests: XCTestCase {
         app.buttons["Enregistrer"].tap()
 
         app.tabBars.buttons["Progrès"].tap()
-        app.buttons["Records"].tap()
+        app.segmentedControls.buttons["Exercices"].tap()
         let row = app.staticTexts["Développé couché barre"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.tap()

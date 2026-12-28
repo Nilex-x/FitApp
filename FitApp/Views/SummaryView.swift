@@ -7,6 +7,7 @@ struct SummaryView: View {
     let close: () -> Void
     @Environment(\.modelContext) private var context
     @State private var saveError: String?
+    @State private var records: [String] = []
 
     var body: some View {
         let entries = session.ordered.filter { !$0.done.isEmpty }
@@ -20,6 +21,13 @@ struct SummaryView: View {
                     WorkoutBanner(title: session.name, subtitle: "\(formatSetCount(count)) · \(minutes == 0 ? "< 1" : String(minutes)) min") {
                         Label("\(entries.count) exercice\(entries.count > 1 ? "s" : "") réalisé\(entries.count > 1 ? "s" : "")", systemImage: "checkmark.circle.fill")
                             .font(.headline).foregroundStyle(Theme.accent)
+                    }
+                    if !records.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Nouveau record", systemImage: "star.fill").font(.headline).foregroundStyle(Theme.accent)
+                            ForEach(records, id: \.self) { Text($0) }
+                        }
+                        .card()
                     }
                     Text("Pour la prochaine séance")
                         .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
@@ -70,6 +78,10 @@ struct SummaryView: View {
         }
         .screenBackground()
         .navigationTitle("Bilan")
+        .onAppear {
+            records = Store.newRecords(in: session).map { "\($0.exercise.name) : \(recordMessage($0.record))" }
+        }
+        .sensoryFeedback(.success, trigger: records) { _, new in !new.isEmpty }
         .alert("La séance n'est pas enregistrée",
                isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("Réessayer") { Task { record() } }
