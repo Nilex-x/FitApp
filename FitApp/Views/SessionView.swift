@@ -17,6 +17,7 @@ struct SessionView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    HeartRateBadge().frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(session.ordered) { entry in exerciseCard(entry) }
                     PrimaryButton(title: "Terminer la séance") {
                         Task { await rest.stop() }
@@ -39,7 +40,13 @@ struct SessionView: View {
                     Button("OK") { typing = false }
                 }
             }
-            .safeAreaInset(edge: .bottom) { if rest.timer != nil { restBar } }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    if rest.timer != nil { restBar }
+                    // Masqué pendant la saisie pour laisser voir les séries.
+                    if !typing { MiniPlayerView().padding(.horizontal) }
+                }
+            }
             .confirmationDialog("Abandonner la séance ? Les séries saisies seront perdues.",
                                 isPresented: $confirmAbandon, titleVisibility: .visible) {
                 Button("Abandonner", role: .destructive) {

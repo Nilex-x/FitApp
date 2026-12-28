@@ -14,6 +14,7 @@ struct RestView: View {
                 Text(left > 0 ? formatDuration(left) : "0:00")
                     .font(.system(size: 88, weight: .bold).monospacedDigit())
                     .foregroundStyle(left > 0 ? Theme.accent : Theme.alert)
+                HeartRateBadge()
                 HStack(spacing: 12) {
                     control("-15 s") { await rest.adjust(by: -15) }
                     control(rest.timer?.isPaused == true ? "Reprendre" : "Pause") { await rest.togglePause() }
@@ -23,6 +24,7 @@ struct RestView: View {
                     Task { await rest.stop() }
                     dismiss()
                 }
+                MiniPlayerView()
             }
             .padding()
             .onChange(of: left <= 0 && rest.timer != nil) { _, isOver in finished = isOver }

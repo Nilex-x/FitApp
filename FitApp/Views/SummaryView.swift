@@ -42,7 +42,10 @@ struct SummaryView: View {
                 }
                 PrimaryButton(title: entries.isEmpty ? "Fermer" : "Enregistrer") {
                     close()
-                    Store.finish(session, in: context)
+                    let start = session.startedAt, end = Date.now
+                    if Store.finish(session, in: context, now: end) {
+                        Task { await HealthService.saveWorkout(start: start, end: end) }
+                    }
                 }
             }
             .padding()

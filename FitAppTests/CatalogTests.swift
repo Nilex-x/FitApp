@@ -50,3 +50,14 @@ import Testing
         #expect(Store.history(of: session.ordered[0].exercise!).count == 1)
     }
 }
+
+@MainActor @Suite struct HealthImportTests {
+    @Test func peseesImporteesUneSeuleFois() throws {
+        let container = try Store.makeContainer(inMemory: true)
+        let context = container.mainContext
+        let samples = [(date: Date(timeIntervalSince1970: 0), kg: 70.0), (date: Date(timeIntervalSince1970: 86_400), kg: 70.2)]
+        HealthService.merge(samples, into: context)
+        HealthService.merge(samples, into: context)
+        #expect(try context.fetchCount(FetchDescriptor<BodyWeight>()) == 2)
+    }
+}

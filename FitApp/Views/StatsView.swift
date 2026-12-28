@@ -163,13 +163,20 @@ private struct WeightView: View {
                         Text(point.date, format: .dateTime.day().month().year())
                         Spacer()
                         Text("\(formatWeight(point.kg)) kg").monospacedDigit()
-                        Button("Supprimer la pesée", systemImage: "trash") {
-                            context.delete(point)
-                            try? context.save()
+                        if point.source == "health" {
+                            Image(systemName: "heart.fill")
+                                .frame(width: 44, height: 44)
+                                .foregroundStyle(Theme.secondary)
+                                .accessibilityLabel("Importée de Santé")
+                        } else {
+                            Button("Supprimer la pesée", systemImage: "trash") {
+                                context.delete(point)
+                                try? context.save()
+                            }
+                            .labelStyle(.iconOnly)
+                            .frame(width: 44, height: 44)
+                            .foregroundStyle(Theme.secondary)
                         }
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
-                        .foregroundStyle(Theme.secondary)
                     }
                     .card()
                 }
@@ -177,6 +184,7 @@ private struct WeightView: View {
             .padding()
         }
         .scrollDismissesKeyboard(.interactively)
+        .task { await HealthService.importWeights(into: context) }
     }
 
     private var trendCard: some View {

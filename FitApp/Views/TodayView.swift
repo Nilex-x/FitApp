@@ -77,6 +77,13 @@ struct TodayView: View {
             }
             .screenBackground()
             .navigationTitle("Aujourd'hui")
+            .toolbar {
+                NavigationLink {
+                    HealthView()
+                } label: {
+                    Label("Santé et montre", systemImage: "heart.text.square")
+                }
+            }
         }
     }
 
