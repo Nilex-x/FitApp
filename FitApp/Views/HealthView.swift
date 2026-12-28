@@ -12,12 +12,20 @@ struct HealthView: View {
     @State private var heart: (bpm: Int, date: Date)?
     @State private var sleep: TimeInterval?
     @State private var error: String?
+    @State private var writes = HealthSync.shared
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 liveCard
                 healthCard
+                if !writes.entries.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Séances envoyées dans Santé").font(.headline)
+                        ForEach(writes.entries.prefix(10)) { HealthWriteRow(entry: $0) }
+                    }
+                    .card()
+                }
             }
             .padding()
         }

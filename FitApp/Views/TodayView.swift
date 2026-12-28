@@ -15,6 +15,8 @@ struct TodayView: View {
     @AppStorage("missedDismissed") private var missedDismissed = 0
     /// Dernière semaine de cycle dont l'annonce a été fermée.
     @AppStorage("cycleSeen") private var cycleSeen = ""
+    @AppStorage("lastBackup") private var lastBackup = 0.0
+    @AppStorage("backupEvery") private var backupEvery = 5
     @Query(filter: #Predicate<WorkoutSession> { $0.endedAt != nil },
            sort: \WorkoutSession.startedAt, order: .reverse) private var history: [WorkoutSession]
     @Query private var days: [PlannedDay]
@@ -44,6 +46,7 @@ struct TodayView: View {
                         }
                         overview
                     } else {
+                        backupCard
                         cycleCard
                         missedCard
                         if deloadDue { deloadCard }
@@ -96,6 +99,20 @@ struct TodayView: View {
                     Label("Santé et montre", systemImage: "heart.text.square")
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var backupCard: some View {
+        let count = history.prefix(30).count { ($0.endedAt?.timeIntervalSince1970 ?? 0) > lastBackup }
+        if backupEvery > 0, count >= backupEvery {
+            NavigationLink {
+                BackupView()
+            } label: {
+                Label("\(count) séance\(count > 1 ? "s" : "") sans export. Sauvegarder", systemImage: "externaldrive.badge.exclamationmark")
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+            .card()
         }
     }
 

@@ -21,21 +21,20 @@ enum HealthService {
         UserDefaults.standard.set(true, forKey: enabledKey)
     }
 
-    static func saveWorkout(start: Date, end: Date) async {
-        guard isEnabled, end > start,
-              store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
+    /// Le même identifiant de synchronisation remplace la séance dans Santé au lieu d'en ajouter une :
+    /// on peut réessayer sans créer de doublon.
+    static func writeWorkout(id: String, start: Date, end: Date) async throws {
+        guard store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
+            throw HealthSync.Failure.notAuthorized
+        }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor
         let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
-        do {
-            try await builder.beginCollection(at: start)
-            try await builder.endCollection(at: end)
-            _ = try await builder.finishWorkout()
-        } catch {
-            // La séance reste dans le carnet ; seule la copie dans Santé manque.
-            print("Séance non écrite dans Santé : \(error)")
-        }
+        try await builder.beginCollection(at: start)
+        try await builder.addMetadata([HKMetadataKeySyncIdentifier: id, HKMetadataKeySyncVersion: 1])
+        try await builder.endCollection(at: end)
+        _ = try await builder.finishWorkout()
     }
 
     static func latestHeartRate() async -> (bpm: Int, date: Date)? {

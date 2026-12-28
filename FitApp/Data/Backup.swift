@@ -5,7 +5,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 6
+    static let currentVersion = 7
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -19,6 +19,14 @@ struct Backup: Codable {
     /// Absents des sauvegardes d'avant la version 6.
     var programs: [ProgramData]?
     var equipment: [String]?
+    /// Absents des sauvegardes d'avant la version 7.
+    var preferences: [String: Double]?
+    var trash: [TrashedSession]?
+
+    struct TrashedSession: Codable {
+        var deletedAt: Date
+        var session: SessionData
+    }
 
     struct ProgramData: Codable {
         var uid: UUID
@@ -84,6 +92,7 @@ struct Backup: Codable {
         var plannedSets: Int?
         var sets: [SetData]
         var cycleLoad: Double?
+        var adviceDismissed: Bool?
     }
 
     struct SetData: Codable {
@@ -136,6 +145,11 @@ struct Backup: Codable {
 
     /// Les bornes sont celles des réglages de l'app : hors bornes, un écran planterait.
     func validate() throws {
+        // Les séances supprimées respectent les mêmes règles que les autres.
+        if let trash, !trash.isEmpty {
+            try Backup(createdAt: createdAt, exercises: exercises, templates: [], sessions: trash.map(\.session),
+                       weights: []).validate()
+        }
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
         let positions = 0..<10_000
@@ -172,6 +186,27 @@ struct Backup: Codable {
                       && ($0.difficulty.map { SetEffort(rawValue: $0) != nil } ?? true) })
             else { throw Failure.invalid("série hors limites") }
         }
+    }
+}
+
+extension Backup.SessionData {
+    /// Nil pour une séance en cours.
+    @MainActor init?(_ session: WorkoutSession) {
+        guard let endedAt = session.endedAt else { return nil }
+        self.init(
+            startedAt: session.startedAt, endedAt: endedAt, name: session.name,
+            feeling: session.feeling, isDeload: session.isDeload, note: session.note,
+            entries: session.ordered.map { entry in
+                .init(exercise: entry.exercise?.key, position: entry.position, repMin: entry.repMin,
+                      repMax: entry.repMax, restSeconds: entry.restSeconds,
+                      supersetGroup: entry.supersetGroup, plannedSets: entry.plannedSets,
+                      sets: entry.ordered.map {
+                          .init(position: $0.position, weight: $0.weight, reps: $0.reps,
+                                difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
+                                completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir, kind: $0.kind)
+                      }, cycleLoad: entry.cycleLoad, adviceDismissed: entry.adviceDismissed)
+            }, templateID: session.templateID, cycleWeek: session.cycleWeek
+        )
     }
 }
 
@@ -213,23 +248,7 @@ extension Store {
                       }, uid: template.uid, program: template.program?.uid)
             },
             // Une séance en cours n'est pas sauvegardée.
-            sessions: sessions.compactMap { session in
-                guard let endedAt = session.endedAt else { return nil }
-                return .init(
-                    startedAt: session.startedAt, endedAt: endedAt, name: session.name,
-                    feeling: session.feeling, isDeload: session.isDeload, note: session.note,
-                    entries: session.ordered.map { entry in
-                        .init(exercise: entry.exercise?.key, position: entry.position, repMin: entry.repMin,
-                              repMax: entry.repMax, restSeconds: entry.restSeconds,
-                              supersetGroup: entry.supersetGroup, plannedSets: entry.plannedSets,
-                              sets: entry.ordered.map {
-                                  .init(position: $0.position, weight: $0.weight, reps: $0.reps,
-                                        difficulty: $0.difficulty, muscleFailure: $0.muscleFailure,
-                                        completedAt: $0.completedAt, isWarmup: $0.isWarmup, rir: $0.rir, kind: $0.kind)
-                              }, cycleLoad: entry.cycleLoad)
-                    }, templateID: session.templateID, cycleWeek: session.cycleWeek
-                )
-            },
+            sessions: sessions.compactMap(Backup.SessionData.init),
             weights: weights.map { .init(date: $0.date, kg: $0.kg, source: $0.source, healthUUID: $0.healthUUID) },
             goals: try context.fetch(FetchDescriptor<MuscleGoal>(sortBy: [SortDescriptor(\.muscle)]))
                 .map { .init(muscle: $0.muscle, minimum: $0.minimum, maximum: $0.maximum) },
@@ -239,7 +258,10 @@ extension Store {
                 .init(uid: $0.uid, name: $0.name, position: $0.position, isActive: $0.isActive,
                       isArchived: $0.isArchived, cycle: $0.cycle.isEmpty ? nil : $0.cycle, cycleStart: $0.cycleStart)
             },
-            equipment: Equipment.selected.sorted()
+            equipment: Equipment.selected.sorted(),
+            preferences: Preferences.current(),
+            // Une corbeille abîmée ne doit pas empêcher de sauvegarder le reste.
+            trash: try? Trash.shared.entries()
         )
     }
 
@@ -256,6 +278,12 @@ extension Store {
             let summary = try apply(backup, to: context)
             try save(context)
             if let equipment = backup.equipment { Equipment.selected = Set(equipment) }
+            if let preferences = backup.preferences { Preferences.apply(preferences) }
+            // La base est déjà restaurée : un échec ici se signale sans l'annuler.
+            if let trash = backup.trash, !trash.isEmpty {
+                do { try Trash.shared.merge(trash) }
+                catch { SaveErrors.shared.message = "Corbeille non reprise : \(error.localizedDescription)" }
+            }
             return summary
         } catch {
             context.rollback()
@@ -328,34 +356,7 @@ extension Store {
         var summary = Backup.Summary()
         var starts = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.startedAt))
         for data in backup.sessions where starts.insert(data.startedAt).inserted {
-            let session = WorkoutSession(startedAt: data.startedAt, name: data.name, isDeload: data.isDeload)
-            context.insert(session)
-            session.endedAt = data.endedAt
-            session.feeling = data.feeling
-            session.note = data.note
-            session.templateID = data.templateID
-            session.cycleWeek = data.cycleWeek
-            for value in data.entries {
-                let entry = SessionExercise(position: value.position, supersetGroup: value.supersetGroup,
-                                            repMin: value.repMin, repMax: value.repMax,
-                                            restSeconds: value.restSeconds)
-                context.insert(entry)
-                entry.cycleLoad = value.cycleLoad ?? 0
-                entry.plannedSets = value.plannedSets
-                entry.exercise = value.exercise.flatMap { exercises[$0] }
-                entry.session = session
-                for row in value.sets {
-                    let set = SetEntry(position: row.position, weight: row.weight, reps: row.reps)
-                    context.insert(set)
-                    set.difficulty = row.difficulty
-                    set.muscleFailure = row.muscleFailure
-                    set.completedAt = row.completedAt
-                    set.isWarmup = row.isWarmup ?? false
-                    set.rir = row.rir
-                    set.kind = row.kind
-                    set.sessionExercise = entry
-                }
-            }
+            insert(data, exercises: exercises, in: context)
             summary.sessions += 1
         }
 
@@ -374,6 +375,38 @@ extension Store {
             summary.weights += 1
         }
         return summary
+    }
+
+    static func insert(_ data: Backup.SessionData, exercises: [String: Exercise], in context: ModelContext) {
+        let session = WorkoutSession(startedAt: data.startedAt, name: data.name, isDeload: data.isDeload)
+        context.insert(session)
+        session.endedAt = data.endedAt
+        session.feeling = data.feeling
+        session.note = data.note
+        session.templateID = data.templateID
+        session.cycleWeek = data.cycleWeek
+        for value in data.entries {
+            let entry = SessionExercise(position: value.position, supersetGroup: value.supersetGroup,
+                                        repMin: value.repMin, repMax: value.repMax,
+                                        restSeconds: value.restSeconds)
+            context.insert(entry)
+            entry.cycleLoad = value.cycleLoad ?? 0
+            entry.adviceDismissed = value.adviceDismissed ?? false
+            entry.plannedSets = value.plannedSets
+            entry.exercise = value.exercise.flatMap { exercises[$0] }
+            entry.session = session
+            for row in value.sets {
+                let set = SetEntry(position: row.position, weight: row.weight, reps: row.reps)
+                context.insert(set)
+                set.difficulty = row.difficulty
+                set.muscleFailure = row.muscleFailure
+                set.completedAt = row.completedAt
+                set.isWarmup = row.isWarmup ?? false
+                set.rir = row.rir
+                set.kind = row.kind
+                set.sessionExercise = entry
+            }
+        }
     }
 
     /// Une ligne par série faite, pour un tableur réglé en français (« ; » et virgule décimale).
