@@ -1,3 +1,4 @@
+import FitCore
 import SwiftData
 import SwiftUI
 
@@ -144,6 +145,16 @@ struct ExerciseSettingsView: View {
                     field("Poignée", \.handle)
                     field("Poulie", \.pulley)
                     field("Numéro ou nom de la machine", \.machineID)
+                }
+                .listRowBackground(Theme.card)
+                Section {
+                    Picker("Progression", selection: Binding(get: { exercise.strategy }, set: {
+                        exercise.progression = $0.rawValue
+                    })) {
+                        ForEach(ProgressionStrategy.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                } footer: {
+                    Text(exercise.strategy.rule)
                 }
                 .listRowBackground(Theme.card)
                 Section("Note") {

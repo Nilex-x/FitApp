@@ -5,8 +5,8 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 | Version | Thème | État |
 |---|---|---|
 | V1.1 | Séance fluide et modifiable | Mergée ([PR #3](https://github.com/Nilex-x/FitApp/pull/3)), à valider sur iPhone |
-| V1.2 | Progression directement exploitable | À faire |
-| V1.3 | Accueil et statistiques | À faire |
+| V1.2 | Progression directement exploitable | Développée, à valider sur iPhone |
+| V1.3 | Accueil et statistiques | [Proposition de conception](https://claude.ai/artifact/DEU1QwXYJHbuqcWuTevAD8) à valider |
 | V1.4 et suivantes | Voir la roadmap | À faire |
 
 ## V1.1
@@ -37,3 +37,23 @@ Détail des versions : `AMELIORATIONS-ROADMAP.md`. Dernière mise à jour : 28 d
 - [ ] Usage à une main pendant une vraie séance
 - [ ] Lisibilité avec de grandes tailles de texte
 - [ ] Reprise après fermeture forcée de l'app
+
+## V1.2
+
+### Livré
+
+- [x] Recommandation de charge avant la séance (accueil) et pendant, avec « Pourquoi ? »
+- [x] Appliquer, modifier ou ignorer la recommandation
+- [x] Séries d'échauffement, exclues de la progression, du volume et des records
+- [x] Records de charge, répétitions et volume, avec date et séance
+- [x] Signalement de stagnation ou de baisse
+- [x] Comparaison de deux séances d'un exercice
+- [x] Stratégie par exercice : double progression, linéaire ou manuelle
+- [x] RIR détaillé, en option
+- [x] Migration SwiftData V4 → V5 et sauvegarde en version 4
+
+### À vérifier sur iPhone
+
+- [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
+- [ ] Les données existantes sont intactes après la mise à jour
+- [ ] La carte de recommandation ne gêne pas la saisie en mode guidé

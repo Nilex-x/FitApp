@@ -5,6 +5,8 @@ import SwiftUI
 struct GuidedSetView: View {
     let entry: SessionExercise
     let set: SetEntry
+    /// Dernière séance de l'exercice, pour la recommandation.
+    let performance: Store.Performance
     let previous: PerformedSet?
     /// Exercice ou série qui suit celle-ci.
     let upNext: String?
@@ -20,7 +22,7 @@ struct GuidedSetView: View {
         let increment = entry.exercise?.increment ?? 2.5
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Série \(set.position + 1) sur \((entry.sets.map(\.position).max() ?? 0) + 1)" +
+                Text((set.isWarmup ? "Échauffement" : "Série \(set.position + 1) sur \((entry.sets.map(\.position).max() ?? 0) + 1)") +
                      (entry.supersetGroup == nil ? "" : " · Superset"))
                     .font(.headline).foregroundStyle(Theme.accent)
                 Text(entry.exercise?.name ?? "Exercice").font(.title.bold())
@@ -32,6 +34,7 @@ struct GuidedSetView: View {
                         .font(.footnote).foregroundStyle(Theme.secondary)
                 }
             }
+            RecommendationCard(entry: entry, previous: performance)
             VStack(spacing: 10) {
                 Text(entry.exercise?.equipment == "Haltères" ? "Charge par haltère (kg)" : "Charge (kg)")
                     .font(.subheadline)
@@ -132,6 +135,7 @@ struct GuidedSetView: View {
 struct EffortEditor: View {
     let set: SetEntry
     @Environment(\.modelContext) private var context
+    @AppStorage("detailedRIR") private var detailedRIR = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -154,8 +158,19 @@ struct EffortEditor: View {
             }
             Toggle("Échec musculaire", isOn: Binding(get: { set.muscleFailure == true }, set: {
                 set.muscleFailure = $0
+                if $0 { set.rir = nil }
                 context.saveReporting()
             }))
+            if detailedRIR, set.muscleFailure != true {
+                Picker("Répétitions en réserve (RIR)", selection: Binding(get: { set.rir }, set: {
+                    set.rir = $0
+                    context.saveReporting()
+                })) {
+                    Text("Non noté").tag(Int?.none)
+                    ForEach(0...5, id: \.self) { Text($0 == 5 ? "5 ou plus" : "\($0)").tag(Int?.some($0)) }
+                }
+                .frame(minHeight: 44)
+            }
             if set.muscleFailure == true {
                 Text("Note uniquement les répétitions réussies, sans compter la tentative ratée.")
                     .font(.footnote).foregroundStyle(Theme.secondary)

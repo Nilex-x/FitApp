@@ -144,12 +144,14 @@ extension Store {
             context.insert(target)
             target.session = session
             // L'exercice remplacé garde son objectif : interrompu, il ne fait pas monter la charge.
-            target.plannedSets = remaining.count
+            target.plannedSets = remaining.count { !$0.isWarmup }
         }
         target.exercise = exercise
+        target.adviceDismissed = false
         for set in remaining {
-            set.weight = values[set.position].weight
-            set.reps = values[set.position].reps
+            // La charge d'échauffement de l'ancien exercice ne vaut pas pour le nouveau.
+            set.weight = set.isWarmup ? nil : values[set.position].weight
+            if !set.isWarmup { set.reps = values[set.position].reps }
             set.sessionExercise = target
         }
         context.saveReporting()

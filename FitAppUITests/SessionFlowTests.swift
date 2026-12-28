@@ -242,6 +242,57 @@ final class SessionFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testRecommandationEchauffementEtComparaison() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        for round in 0..<2 {
+            startPush(app, guided: true)
+            if round == 1 {
+                XCTAssertTrue(app.buttons["Pourquoi ?"].firstMatch.waitForExistence(timeout: 5))
+                app.buttons["Pourquoi ?"].firstMatch.tap()
+                sleep(2)
+                snapshot(app, "20-recommandation")
+                app.buttons["Ignorer"].tap()
+                XCTAssertTrue(app.buttons["Ignorer"].waitForNonExistence(timeout: 5))
+                app.buttons["Liste"].tap()
+                app.buttons["Modifier Développé couché barre"].tap()
+                app.buttons["Ajouter un échauffement"].tap()
+                XCTAssertTrue(app.buttons["Valider l’échauffement"].waitForExistence(timeout: 5))
+                snapshot(app, "21-echauffement")
+                app.buttons["Guidé"].tap()
+            } else {
+                app.buttons["Plus lourd"].firstMatch.tap()
+            }
+            // L'échauffement ajouté au second passage est la première série proposée.
+            app.buttons["Série terminée"].tap()
+            XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+            app.buttons["Passer"].tap()
+            if round == 1 {
+                app.buttons["Série terminée"].tap()
+                XCTAssertTrue(app.buttons["Passer"].waitForExistence(timeout: 5))
+                app.buttons["Passer"].tap()
+            }
+            let finish = app.buttons["Terminer la séance"]
+            XCTAssertTrue(scrollTo(finish, app))
+            finish.tap()
+            app.buttons["Enregistrer"].tap()
+            XCTAssertTrue(app.navigationBars["Aujourd'hui"].waitForExistence(timeout: 5))
+        }
+        snapshot(app, "22-accueil")
+        app.tabBars.buttons["Progrès"].tap()
+        app.buttons["Records"].tap()
+        app.staticTexts["Développé couché barre"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Charge max"].waitForExistence(timeout: 5))
+        snapshot(app, "23-records")
+        let compare = app.buttons["Comparer deux séances"]
+        XCTAssertTrue(scrollTo(compare, app))
+        compare.tap()
+        XCTAssertTrue(app.navigationBars["Comparer"].waitForExistence(timeout: 5))
+        snapshot(app, "24-comparaison")
+    }
+
+    @MainActor
     private func startPush(_ app: XCUIApplication, guided: Bool = false) {
         let menu = app.buttons["Faire une autre séance"]
         XCTAssertTrue(scrollTo(menu, app))
