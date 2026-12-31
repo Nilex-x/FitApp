@@ -149,7 +149,7 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [x] Onglet « Calories » : objectif du jour, 3 repas et une collation, reprise du dernier repas
 - [x] Profil : poids (ou dernière pesée), taux de graisse, activité, surplus, déficit, protéines et lipides par kilo sec
 - [x] Mêmes calculs que le calculateur Numbers (Katch-McArdle, arrondis à 50 kcal et 5 g)
-- [x] Liste d'aliments modifiable, reprise du fichier, avec 12 valeurs fausses remplacées
+- [x] Liste d'aliments modifiable, reprise du fichier, avec 13 valeurs fausses remplacées
 - [x] Schéma V9 et sauvegarde en version 9
 
 ### À vérifier sur iPhone

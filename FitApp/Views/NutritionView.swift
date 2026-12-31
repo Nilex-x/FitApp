@@ -56,12 +56,16 @@ struct NutritionView: View {
     @Query private var profiles: [NutritionProfile]
     @Query(sort: \BodyWeight.date, order: .reverse) private var weights: [BodyWeight]
     @Query(sort: \FoodEntry.createdAt) private var entries: [FoodEntry]
-    @State private var date = Date.now
+    @Environment(\.scenePhase) private var scenePhase
+    /// Jour consulté. Nil : aujourd'hui, qui change à minuit.
+    @State private var picked: Date?
+    @State private var now = Date.now
     @State private var addingTo: Meal?
     @State private var editing: FoodEntry?
     @State private var quantity = ""
 
     private struct Meal: Identifiable { let id: Int }
+    private var date: Date { picked ?? now }
     private var day: Int { Calendar.isoWeek.dayKey(date) }
 
     var body: some View {
@@ -82,6 +86,11 @@ struct NutritionView: View {
         }
         .screenBackground()
         .navigationTitle("Calories")
+        .onAppear { now = .now }
+        .onChange(of: scenePhase) { now = .now }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            now = .now
+        }
         .toolbar {
             NavigationLink { FoodListView() } label: { Label("Aliments", systemImage: "carrot") }
             NavigationLink { NutritionProfileView() } label: { Label("Profil", systemImage: "person.crop.circle") }
@@ -174,7 +183,8 @@ struct NutritionView: View {
     }
 
     private func move(_ days: Int) {
-        date = Calendar.isoWeek.date(byAdding: .day, value: days, to: date) ?? date
+        let next = Calendar.isoWeek.date(byAdding: .day, value: days, to: date) ?? date
+        picked = Calendar.isoWeek.isDate(next, inSameDayAs: now) ? nil : next
     }
 }
 
