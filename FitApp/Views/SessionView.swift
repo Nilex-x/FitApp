@@ -30,6 +30,14 @@ struct SessionView: View {
     /// pas à chaque touche.
     @State private var previousByKey: [String: Store.Performance] = [:]
 
+    /// Proposé tant qu'aucune série n'est validée.
+    @ViewBuilder private var warmupCard: some View {
+        if let warmup = MobilityWarmup.forSession(named: session.name),
+           !session.exercises.contains(where: { $0.sets.contains { $0.completedAt != nil } }) {
+            WarmupCard(warmup: warmup, startedAt: session.startedAt)
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -44,6 +52,7 @@ struct SessionView: View {
                 if guided, let current = session.nextSet, let entry = current.sessionExercise {
                     ScrollView {
                         HeartRateBadge()
+                        warmupCard.padding(.horizontal)
                         let performance = entry.exercise.flatMap { previousByKey[$0.key] } ?? .init()
                         let previous = performance.sets
                         GuidedSetView(entry: entry, set: current, performance: performance,
@@ -70,6 +79,7 @@ struct SessionView: View {
                     ScrollView {
                         VStack(spacing: 14) {
                             HeartRateBadge().frame(maxWidth: .infinity, alignment: .leading)
+                            warmupCard
                             ForEach(session.ordered) { entry in exerciseCard(entry) }
                             Button("Organiser ou ajouter un exercice", systemImage: "arrow.up.arrow.down") {
                                 organize()
