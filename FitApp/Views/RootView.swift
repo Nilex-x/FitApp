@@ -36,6 +36,8 @@ struct RootView: View {
                 Store.freezePlan(in: context)
                 Task { await RestController.shared.clearIfFinished() }
             }
+            // En quittant l'app : séances, repas et pesées du moment partent dans le dossier choisi.
+            if phase == .background { ExternalBackup.shared.runInBackground(context) }
         }
     }
 }
