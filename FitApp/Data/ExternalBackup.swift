@@ -28,7 +28,7 @@ struct ExternalBackup {
     }
 
     /// Ne fait rien sans dossier choisi. Un échec est noté, il ne bloque jamais l'action en cours.
-    func run(_ context: ModelContext, now: Date = .now) async {
+    func run(_ context: ModelContext, now: Date = .now, timeZone: TimeZone = .current) async {
         guard let bookmark = defaults.data(forKey: Self.folderKey) else { return }
         do {
             let backup = try Store.backup(from: context, now: now)
@@ -38,7 +38,9 @@ struct ExternalBackup {
             let folder = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
             let data = try backup.encoded()
             let prefix = "FitApp-auto-\(installID)-"
-            let name = prefix + now.formatted(.iso8601.year().month().day()) + ".json"
+            // Le jour de l'iPhone, pas le jour UTC : après minuit, la copie de la veille reste.
+            let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
+            let name = prefix + now.formatted(day) + ".json"
             // iCloud peut faire attendre l'écriture : elle se fait hors du fil principal.
             let renewed = try await Task.detached {
                 let scoped = folder.startAccessingSecurityScopedResource()
@@ -57,10 +59,17 @@ struct ExternalBackup {
 
     /// iOS laisse quelques secondes pour finir après la sortie de l'app.
     func runInBackground(_ context: ModelContext) {
-        let task = UIApplication.shared.beginBackgroundTask()
+        var task = UIBackgroundTaskIdentifier.invalid
+        // Rendue une seule fois, à la fin de la copie ou quand iOS coupe le délai.
+        let end = { @MainActor in
+            guard task != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { end() } }
         Task {
             await run(context)
-            UIApplication.shared.endBackgroundTask(task)
+            end()
         }
     }
 
