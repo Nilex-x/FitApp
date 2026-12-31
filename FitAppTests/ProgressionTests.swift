@@ -79,6 +79,22 @@ import Testing
         #expect(session.ordered[1].workSets.map(\.position) == [0])
     }
 
+    @Test func remplacerUnExerciceDontLEchauffementResteAFaire() throws {
+        let session = Store.startSession(from: try push(), deload: false, in: context)
+        let entry = session.ordered[0]
+        let count = entry.sets.count
+        Store.addWarmup(to: entry, in: context)
+        Store.addWarmup(to: entry, in: context)
+        let warmupReps = entry.ordered.filter(\.isWarmup).map(\.reps)
+        let exercise = try #require(session.ordered[1].exercise)
+        Store.replace(entry, with: exercise, in: context)
+        #expect(entry.exercise === exercise)
+        #expect(entry.ordered.map(\.position) == [-2, -1] + Array(0..<count))
+        // La charge d'échauffement de l'ancien exercice est effacée, les reps sont gardées.
+        #expect(entry.ordered.filter(\.isWarmup).map(\.weight) == [nil, nil])
+        #expect(entry.ordered.filter(\.isWarmup).map(\.reps) == warmupReps)
+    }
+
     @Test func changerLaFourchetteNeRejugePasLePasse() throws {
         try done(reps: 10, at: 1000)
         let item = try push().ordered[0]
