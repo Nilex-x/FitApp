@@ -2,8 +2,11 @@
 # Renouvelle le profil gratuit (7 jours) de FitApp et réinstalle l'app sur l'iPhone.
 #
 # Le code n'est jamais recompilé : on reprend la dernière app que Xcode a compilée
-# pour l'iPhone, on y place un profil neuf et on la re-signe. La version installée
-# ne peut donc pas reculer à cause d'une branche en retard.
+# pour l'iPhone, on y place un profil neuf et on la re-signe.
+#
+# Une app dont le schéma de données est plus ancien que la base de l'iPhone plante au
+# lancement. On ne reprend donc pas une compilation au schéma plus ancien que la
+# dernière reprise, et on n'installe rien qui soit en retard sur la base.
 #
 # Usage : reinstaller.sh [--force]
 set -euo pipefail
@@ -38,6 +41,28 @@ date_binaire() {
     echo "$max"
 }
 
+# Numéro du schéma de données le plus récent que l'app sait ouvrir (0 si introuvable)
+schema_app() {
+    local f v
+    v=$(for f in "$1/FitApp" "$1/FitApp.debug.dylib"; do
+            if [ -f "$f" ]; then nm "$f" 2>/dev/null || true; fi
+        done | xcrun swift-demangle | { grep -oE 'FitApp\.SchemaV[0-9]+' || true; } \
+        | sed 's/.*SchemaV//' | sort -n | tail -1)
+    echo "${v:-0}"
+}
+
+# Numéro du schéma d'une base SwiftData. Échoue s'il est illisible.
+schema_base() {
+    local tmp="$WORK/base" v
+    rm -rf "$tmp" && mkdir -p "$tmp"
+    cp "$1"* "$tmp/" # la lecture se fait sur une copie, la sauvegarde reste intacte
+    v=$(sqlite3 "$tmp/default.store" 'select hex(Z_PLIST) from Z_METADATA' | xxd -r -p \
+        | plutil -extract NSStoreModelVersionIdentifiers.0 raw -o - -) || return 1
+    rm -rf "$tmp"
+    v=${v%%.*}
+    [[ "$v" =~ ^[0-9]+$ ]] && echo "$v"
+}
+
 # Lit une clé d'un profil (.mobileprovision)
 cle_profil() {
     security cms -D -i "$1" 2>/dev/null | plutil -extract "$2" raw -o - -
@@ -69,6 +94,13 @@ for candidate in "$HOME"/Library/Developer/Xcode/DerivedData/FitApp-*/Build/Prod
     ancienne=0
     [ -d "$APP" ] && ancienne=$(date_binaire "$APP")
     if [ "$(date_binaire "$candidate")" -gt "$ancienne" ]; then
+        schema=$(schema_app "$candidate")
+        retenu=0
+        [ -d "$APP" ] && retenu=$(schema_app "$APP")
+        if [ "$schema" -eq 0 ] || [ "$schema" -lt "$retenu" ]; then
+            journal "Compilation écartée (schéma V$schema, V$retenu attendu) : $candidate"
+            continue
+        fi
         rm -rf "$APP"
         cp -Rp "$candidate" "$APP"
         journal "Nouvelle compilation reprise : $candidate"
@@ -144,6 +176,15 @@ for dossier in "Application Support" "Preferences"; do
         --source "Library/$dossier" --destination "$copie/$dossier" >"$WORK/copie.log" 2>&1 \
         || { rm -rf "$copie"; echec "sauvegarde des données impossible, rien n'a été installé."; }
 done
+# La base copiée fait foi : elle peut venir d'une compilation que ce script n'a jamais vue
+base="$copie/Application Support/default.store"
+if [ -f "$base" ]; then
+    version_base=$(schema_base "$base") \
+        || echec "version de la base illisible, rien n'a été installé."
+    version_app=$(schema_app "$signee")
+    [ "$version_app" -ge "$version_base" ] \
+        || echec "app en retard (V$version_app) sur les données (V$version_base). Lance la bonne branche depuis Xcode."
+fi
 # On garde les 8 dernières copies datées
 ls -d "$BASE"/sauvegardes/20* | sort -r | tail -n +9 | while read -r vieille; do rm -rf "$vieille"; done
 
