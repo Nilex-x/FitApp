@@ -363,6 +363,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "FitApp affiche et pilote la musique pendant la séance.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "FitApp lit ta fréquence cardiaque en direct pendant la séance.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitApp utilise Face ID pour afficher les codes de tes cadenas.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitApp lit ton poids, ton cœur et ton sommeil pour suivre tes progrès.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitApp enregistre tes séances de musculation dans Santé.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -390,6 +391,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "FitApp affiche et pilote la musique pendant la séance.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "FitApp lit ta fréquence cardiaque en direct pendant la séance.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitApp utilise Face ID pour afficher les codes de tes cadenas.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitApp lit ton poids, ton cœur et ton sommeil pour suivre tes progrès.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitApp enregistre tes séances de musculation dans Santé.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
