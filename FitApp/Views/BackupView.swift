@@ -38,7 +38,7 @@ struct BackupView: View {
             VStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Sauvegarder").font(.headline)
-                    Text("Programmes, carnet, corbeille, pesées et préférences. Le fichier n'est pas chiffré. Range-le hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
+                    Text("Programmes, carnet, corbeille, pesées, nutrition et préférences. Le fichier n'est pas chiffré. Range-le hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     if lastBackup > 0 {
                         Text("Dernière sauvegarde : \(Date(timeIntervalSince1970: lastBackup).formatted(date: .long, time: .shortened))")

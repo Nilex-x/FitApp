@@ -5,7 +5,7 @@ import SwiftData
 /// Sauvegarde complète en JSON. Les dates gardent leur valeur exacte,
 /// ce qui sert à reconnaître les doublons à la restauration.
 struct Backup: Codable {
-    static let currentVersion = 8
+    static let currentVersion = 9
 
     var version = Backup.currentVersion
     var createdAt: Date
@@ -22,6 +22,28 @@ struct Backup: Codable {
     /// Absents des sauvegardes d'avant la version 7.
     var preferences: [String: Double]?
     var trash: [TrashedSession]?
+    /// Absents des sauvegardes d'avant la version 9.
+    var profile: ProfileData?
+    var foods: [FoodData]?
+    var meals: [MealData]?
+
+    struct ProfileData: Codable {
+        var weightKg, bodyFat, activity, surplus, deficit, proteinPerKg, fatPerKg: Double
+        var goal: String
+        var followsWeighIns: Bool
+    }
+
+    struct FoodData: Codable {
+        var name, unit: String
+        var protein, carbs, fat, kcal: Double
+    }
+
+    struct MealData: Codable {
+        var day, meal: Int
+        var createdAt: Date
+        var name, unit: String
+        var quantity, protein, carbs, fat, kcal: Double
+    }
 
     struct TrashedSession: Codable {
         var deletedAt: Date
@@ -151,6 +173,7 @@ struct Backup: Codable {
             try Backup(createdAt: createdAt, exercises: exercises, templates: [], sessions: trash.map(\.session),
                        weights: []).validate()
         }
+        try validateNutrition()
         let keys = Set(exercises.map(\.key))
         guard keys.count == exercises.count else { throw Failure.invalid("exercice en double") }
         let positions = 0..<10_000
@@ -264,7 +287,11 @@ extension Store {
             equipment: Equipment.selected.sorted(),
             preferences: Preferences.current(),
             // Une corbeille abîmée ne doit pas empêcher de sauvegarder le reste.
-            trash: try? Trash.shared.entries()
+            trash: try? Trash.shared.entries(),
+            profile: try nutritionProfile(context).map(Backup.ProfileData.init),
+            foods: try context.fetch(FetchDescriptor<Food>(sortBy: [SortDescriptor(\.name)])).map(Backup.FoodData.init),
+            meals: try context.fetch(FetchDescriptor<FoodEntry>(sortBy: [SortDescriptor(\.createdAt)]))
+                .map(Backup.MealData.init)
         )
     }
 
@@ -355,6 +382,7 @@ extension Store {
         for data in backup.plannedDays ?? [] { try setPlan(data.day, workout: data.workout, in: context) }
 
         try ensureProgram(context, save: false)
+        try applyNutrition(backup, to: context)
 
         var summary = Backup.Summary()
         var starts = Set(try context.fetch(FetchDescriptor<WorkoutSession>()).map(\.startedAt))

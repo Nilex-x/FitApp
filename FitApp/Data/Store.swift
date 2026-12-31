@@ -7,7 +7,7 @@ enum Store {
     /// `url` sert aux tests qui écrivent sur disque.
     static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
         try ModelContainer(
-            for: Schema(versionedSchema: SchemaV8.self),
+            for: Schema(versionedSchema: SchemaV9.self),
             migrationPlan: MigrationPlan.self,
             configurations: url.map { ModelConfiguration(url: $0) }
                 ?? ModelConfiguration(isStoredInMemoryOnly: inMemory)
@@ -16,6 +16,7 @@ enum Store {
 
     /// Précharge le programme PPL, uniquement sur une base vide.
     static func seedIfNeeded(_ context: ModelContext) throws {
+        try seedFoodsIfNeeded(context)
         guard try context.fetchCount(FetchDescriptor<Exercise>()) == 0 else { return try ensureProgram(context) }
         for (position, workout) in SeedProgram.workouts.enumerated() {
             let template = WorkoutTemplate(name: workout.name, weekdays: workout.weekdays, position: position)

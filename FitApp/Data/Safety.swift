@@ -151,6 +151,7 @@ struct RestorePreview: Equatable {
     var newExercises = 0, updatedExercises = 0
     var currentPrograms: [String] = [], filePrograms: [String] = []
     var currentTemplates = 0, fileTemplates = 0
+    var newMeals = 0
 }
 
 @MainActor
@@ -175,6 +176,8 @@ extension Store {
         result.filePrograms = backup.programs?.sorted { $0.position < $1.position }.map(\.name) ?? ["Programme principal"]
         result.currentTemplates = try context.fetchCount(FetchDescriptor<WorkoutTemplate>())
         result.fileTemplates = backup.templates.count
+        let eaten = Set(try context.fetch(FetchDescriptor<FoodEntry>()).map(\.createdAt))
+        result.newMeals = (backup.meals ?? []).count { !eaten.contains($0.createdAt) }
         return result
     }
 }

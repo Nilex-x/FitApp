@@ -40,6 +40,7 @@ struct RestorePreviewView: View {
                         LabeledContent("Séances", value: "\(preview.newSessions)")
                         LabeledContent("Pesées", value: "\(preview.newWeights)")
                         LabeledContent("Exercices", value: "\(preview.newExercises)")
+                        LabeledContent("Aliments mangés", value: "\(preview.newMeals)")
                     }
                     Section("Déjà là, gardé tel quel") {
                         LabeledContent("Séances", value: "\(preview.knownSessions)")
@@ -49,7 +50,7 @@ struct RestorePreviewView: View {
                         LabeledContent("Programmes actuels", value: preview.currentPrograms.joined(separator: ", "))
                         LabeledContent("Programmes du fichier", value: preview.filePrograms.joined(separator: ", "))
                         LabeledContent("Séances types", value: "\(preview.currentTemplates) → \(preview.fileTemplates)")
-                        Text("Aussi : les réglages de \(preview.updatedExercises) exercice(s), et les objectifs, le planning, le matériel et les préférences présents dans le fichier.")
+                        Text("Aussi : les réglages de \(preview.updatedExercises) exercice(s), et les objectifs, le planning, le matériel, les préférences, le profil nutrition et les aliments présents dans le fichier.")
                             .font(.caption)
                     }
                 }

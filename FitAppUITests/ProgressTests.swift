@@ -7,7 +7,8 @@ final class ProgressTests: XCTestCase {
         app.launchArguments = ["-uitest"]
         app.launch()
 
-        app.tabBars.buttons["Exercices"].tap()
+        app.tabBars.buttons["Programmes"].tap()
+        app.navigationBars.buttons["Exercices"].tap()
         XCTAssertTrue(app.staticTexts["Mes exercices"].waitForExistence(timeout: 10))
         snapshot(app, "10-bibliotheque")
         app.staticTexts["Développé couché barre"].firstMatch.tap()
