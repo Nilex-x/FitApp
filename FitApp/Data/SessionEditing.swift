@@ -110,6 +110,40 @@ extension Store {
         context.saveReporting()
     }
 
+    /// Montée en charge avant la première série : part de la charge de travail et répétitions.
+    private static let ramp: [(part: Double, reps: Int)] = [(0.4, 8), (0.6, 5), (0.8, 3)]
+
+    /// Sans charge connue il n'y a rien à calculer, et un échauffement commencé ne se refait pas.
+    static func canRampUp(_ entry: SessionExercise) -> Bool {
+        (entry.workSets.first?.weight ?? 0) > 0 && !entry.sets.contains { $0.completedAt != nil }
+    }
+
+    /// Remplace les échauffements par la montée. Les charges sont arrondies au palier inférieur,
+    /// jamais sous la barre à vide ; les paliers qui se confondent ne sont faits qu'une fois.
+    static func rampUp(_ entry: SessionExercise, in context: ModelContext) {
+        guard canRampUp(entry), let top = entry.workSets.first?.weight else { return }
+        let step = entry.exercise?.increment ?? 2.5
+        let lowest = entry.exercise?.equipment == "Barre" ? 20 : step
+        var steps: [(weight: Double, reps: Int)] = []
+        for (part, reps) in ramp {
+            let raw = top * part
+            let weight = max(lowest, step > 0 ? (raw / step + 1e-9).rounded(.down) * step : raw)
+            if weight < top, weight != steps.last?.weight { steps.append((weight, reps)) }
+        }
+        guard !steps.isEmpty else { return }
+        for set in entry.sets where set.isWarmup {
+            set.sessionExercise = nil
+            context.delete(set)
+        }
+        for (index, step) in steps.enumerated() {
+            let set = SetEntry(position: index - steps.count, weight: step.weight, reps: step.reps)
+            context.insert(set)
+            set.isWarmup = true
+            set.sessionExercise = entry
+        }
+        context.saveReporting()
+    }
+
     static func removeWarmup(of entry: SessionExercise, in context: ModelContext) {
         guard let set = entry.ordered.last(where: { $0.isWarmup && $0.completedAt == nil }) else { return }
         remove([set], from: entry, in: context)

@@ -24,6 +24,7 @@ struct SessionView: View {
     @State private var restSet: SetEntry?
     @AppStorage("quickEntry") private var quickEntry = true
     @AppStorage("detailedRIR") private var detailedRIR = false
+    @AppStorage("keepAwake") private var keepAwake = false
     @FocusState private var typing: Bool
     /// Dernière performance par clé d'exercice : lue à l'ouverture et au remplacement,
     /// pas à chaque touche.
@@ -95,6 +96,7 @@ struct SessionView: View {
                         Button("Organiser la séance", systemImage: "arrow.up.arrow.down") { organize() }
                         Toggle("Demander la difficulté", isOn: Binding(get: { !quickEntry }, set: { quickEntry = !$0 }))
                         Toggle("Noter les répétitions en réserve (RIR)", isOn: $detailedRIR)
+                        Toggle("Garder l'écran allumé", isOn: $keepAwake)
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
@@ -188,6 +190,14 @@ struct SessionView: View {
             }
         }
         .saveErrorAlert()
+        .onChange(of: keepAwake, initial: true) { UIApplication.shared.isIdleTimerDisabled = keepAwake }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        // Toucher un nombre le sélectionne : la frappe le remplace au lieu de s'y ajouter.
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+            guard let field = note.object as? UITextField,
+                  [.numberPad, .decimalPad].contains(field.keyboardType) else { return }
+            DispatchQueue.main.async { field.selectAll(nil) }
+        }
     }
 
     private var historyBar: some View {
@@ -328,6 +338,12 @@ struct SessionView: View {
                         }
                     }
                     Button("Ajouter une série", systemImage: "plus") { Store.addSet(to: entry, in: context) }
+                    if Store.canRampUp(entry) {
+                        Button("Échauffement 40 · 60 · 80 %", systemImage: "flame.circle") {
+                            undone = nil
+                            Store.rampUp(entry, in: context)
+                        }
+                    }
                     Button("Ajouter un échauffement", systemImage: "flame") { Store.addWarmup(to: entry, in: context) }
                     if entry.sets.contains(where: { $0.isWarmup && $0.completedAt == nil }) {
                         Button("Retirer un échauffement", systemImage: "flame.fill") {
@@ -492,7 +508,16 @@ private struct SetRow: View {
                     set.reps = max(0, set.reps - 1)
                     context.saveReporting()
                 }
-                Text("\(set.reps)").font(.headline.monospacedDigit()).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                TextField("0", value: Binding(get: { set.reps }, set: {
+                    set.reps = min(10_000, max(0, $0))
+                    context.saveReporting()
+                }), format: .number)
+                    .keyboardType(.numberPad)
+                    .focused(typing)
+                    .multilineTextAlignment(.center)
+                    .font(.headline.monospacedDigit()).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityLabel("Répétitions, \(set.title.lowercased())")
                 step("plus", "Une rep de plus") {
                     set.reps += 1
                     context.saveReporting()

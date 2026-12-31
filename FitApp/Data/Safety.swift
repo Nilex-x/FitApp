@@ -16,7 +16,7 @@ enum DataFolder {
 
 /// Les préférences qui suivent une sauvegarde. Santé et les appareils Bluetooth restent sur l'iPhone.
 enum Preferences {
-    static let flags = ["quickEntry", "detailedRIR"]
+    static let flags = ["quickEntry", "detailedRIR", "keepAwake"]
     static let numbers = ["deloadStart", "deloadSnooze", "missedDismissed", "backupEvery", "usualMinutes"]
 
     static func current(_ defaults: UserDefaults = .standard) -> [String: Double] {
