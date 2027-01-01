@@ -91,7 +91,7 @@ final class SessionFlowTests: XCTestCase {
         app.launchArguments = ["-uitest", "-quickEntry", "YES"]
         app.launch()
         startPush(app)
-        let fields = app.textFields
+        let fields = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Charge en kg'"))
         // Champs 0 à 2 : premier exercice ; 3 à 5 : deuxième.
         fields.element(boundBy: 3).tap()
         fields.element(boundBy: 3).typeText("20")
@@ -111,6 +111,33 @@ final class SessionFlowTests: XCTestCase {
         XCTAssertEqual(fields.element(boundBy: 0).value as? String, "60")
         XCTAssertEqual(fields.element(boundBy: 2).value as? String, "60")
         snapshot(app, "clavier")
+
+        // Les répétitions se tapent aussi : la frappe remplace l'ancienne valeur.
+        let reps = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Répétitions'")).element(boundBy: 1)
+        reps.tap()
+        sleep(1)
+        reps.typeText("11")
+        app.buttons["OK"].tap()
+        XCTAssertEqual(reps.value as? String, "11")
+    }
+
+    @MainActor
+    func testEchauffementEnUnGeste() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-quickEntry", "YES"]
+        app.launch()
+        startPush(app, guided: true)
+        let ramp = app.buttons["Ajouter l'échauffement (40 · 60 · 80 %)"]
+        XCTAssertFalse(ramp.exists, "Sans charge, rien à calculer")
+        let weight = app.textFields["kg"].firstMatch
+        weight.tap()
+        weight.typeText("80")
+        app.buttons["OK"].tap()
+        XCTAssertTrue(scrollTo(ramp, app))
+        ramp.tap()
+        XCTAssertTrue(app.staticTexts["Échauffement"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Répétitions réussies"].value as? String, "8")
+        snapshot(app, "echauffement-guide")
     }
 
     @MainActor

@@ -99,6 +99,7 @@ struct SummaryView: View {
             close()
             if kept {
                 LocalBackups.shared.snapshot(context, reason: "Après séance")
+                ExternalBackup.shared.runInBackground(context)
                 if HealthService.isEnabled {
                     Task { await HealthSync.shared.send(name: name, start: start, end: end) }
                 }

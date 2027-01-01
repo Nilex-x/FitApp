@@ -27,6 +27,13 @@ struct ProgramsView: View {
             .navigationTitle("Programmes")
             .navigationDestination(for: WorkoutTemplate.self) { TemplateEditorView(template: $0) }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        LibraryView()
+                    } label: {
+                        Label("Exercices", systemImage: "dumbbell.fill")
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
                         ProgramListView()

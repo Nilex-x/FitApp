@@ -14,8 +14,10 @@ struct RootView: View {
             Tab("Aujourd'hui", systemImage: "bolt.fill") {
                 TodayView(openSession: openSessions.first) { presented = $0 }
             }
+            Tab("Calories", systemImage: "fork.knife") {
+                NavigationStack { NutritionView() }
+            }
             Tab("Programmes", systemImage: "list.bullet.rectangle") { ProgramsView().id(restoreCount) }
-            Tab("Exercices", systemImage: "dumbbell.fill") { LibraryView() }
             Tab("Progrès", systemImage: "chart.line.uptrend.xyaxis") { StatsView() }
             // Présent même sans modèle : les calculs restent utiles.
             Tab("Coach", systemImage: "sparkles") {
@@ -34,6 +36,8 @@ struct RootView: View {
                 Store.freezePlan(in: context)
                 Task { await RestController.shared.clearIfFinished() }
             }
+            // En quittant l'app : séances, repas et pesées du moment partent dans le dossier choisi.
+            if phase == .background { ExternalBackup.shared.runInBackground(context) }
         }
     }
 }

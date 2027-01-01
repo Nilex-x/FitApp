@@ -121,17 +121,22 @@ extension Store {
         target.exercise = exercise
         target.adviceDismissed = false
         for set in remaining {
-            let extra = !set.setKind.countsForProgression
-            let value = values[extra ? min(set.position, lastPlanned ?? set.position) : set.position]
-            // La charge d'échauffement de l'ancien exercice ne vaut pas pour le nouveau.
-            var weight = set.isWarmup ? nil : value.weight.map {
-                CycleWeek(load: target.cycleLoad).apply(to: $0, step: exercise.increment)
+            // Un échauffement a un rang négatif : il n'a pas de valeur préremplie et garde ses reps.
+            // La charge de l'ancien exercice ne vaut pas pour le nouveau.
+            if set.isWarmup {
+                set.weight = nil
+            } else {
+                let extra = !set.setKind.countsForProgression
+                let value = values[extra ? min(set.position, lastPlanned ?? set.position) : set.position]
+                var weight = value.weight.map {
+                    CycleWeek(load: target.cycleLoad).apply(to: $0, step: exercise.increment)
+                }
+                if set.setKind == .dropset {
+                    weight = weight.map { CycleWeek(load: -20).apply(to: $0, step: exercise.increment) }
+                }
+                set.weight = weight
+                set.reps = value.reps
             }
-            if set.setKind == .dropset {
-                weight = weight.map { CycleWeek(load: -20).apply(to: $0, step: exercise.increment) }
-            }
-            set.weight = weight
-            if !set.isWarmup { set.reps = value.reps }
             set.sessionExercise = target
         }
         context.saveReporting()

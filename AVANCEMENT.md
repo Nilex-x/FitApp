@@ -141,3 +141,27 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
 - [ ] Qualité du français rédigé par le modèle et classement des questions libres
 - [ ] Choix du remplaçant conseillé
+
+## Suivi des calories (30 décembre 2026)
+
+### Livré
+
+- [x] Onglet « Calories » : objectif du jour, 3 repas et une collation, reprise du dernier repas
+- [x] Profil : poids (ou dernière pesée), taux de graisse, activité, surplus, déficit, protéines et lipides par kilo sec
+- [x] Mêmes calculs que le calculateur Numbers (Katch-McArdle, arrondis à 50 kcal et 5 g)
+- [x] Liste d'aliments modifiable, reprise du fichier, avec 13 valeurs fausses remplacées
+- [x] Schéma V9 et sauvegarde en version 9
+
+### À vérifier sur iPhone
+
+- [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
+- [ ] Les valeurs des aliments corrigés contre les étiquettes
+- [ ] La bibliothèque d’exercices, désormais ouverte depuis l’onglet Programmes
+
+## Réinstallation automatique (profil gratuit de 7 jours)
+
+- [x] `Scripts/reinstallation/` : chaque nuit à 23 h, quand il reste 3 jours ou moins, le Mac renouvelle le profil, re-signe la dernière compilation Xcode pour iPhone, sauvegarde les données puis réinstalle
+- [x] Installation : `Scripts/reinstallation/installer.sh <identifiant iPhone>` (à relancer si le script, les identifiants ou les droits de l'app changent)
+- [x] Premier essai forcé réussi le 31/12/2026, données conservées
+- [ ] Ouvrir l'app sur l'iPhone et vérifier que les séances et le widget sont là
+- [ ] Vérifier dans `~/Library/Application Support/FitApp-resign/journal.log` qu'un premier renouvellement de nuit réussit

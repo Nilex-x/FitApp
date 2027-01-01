@@ -355,6 +355,7 @@
 		A10000000000000000000071 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_ENTITLEMENTS = FitApp/FitApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -362,6 +363,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "FitApp affiche et pilote la musique pendant la séance.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "FitApp lit ta fréquence cardiaque en direct pendant la séance.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitApp utilise Face ID pour afficher les codes de tes cadenas.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitApp lit ton poids, ton cœur et ton sommeil pour suivre tes progrès.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitApp enregistre tes séances de musculation dans Santé.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -381,6 +383,7 @@
 		A10000000000000000000072 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = YES;
 				CODE_SIGN_ENTITLEMENTS = FitApp/FitApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -388,6 +391,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSAppleMusicUsageDescription = "FitApp affiche et pilote la musique pendant la séance.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "FitApp lit ta fréquence cardiaque en direct pendant la séance.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "FitApp utilise Face ID pour afficher les codes de tes cadenas.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "FitApp lit ton poids, ton cœur et ton sommeil pour suivre tes progrès.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "FitApp enregistre tes séances de musculation dans Santé.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;

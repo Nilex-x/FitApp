@@ -4,12 +4,13 @@ import SwiftData
 
 // Tout changement de modèle ajoute un schéma et une étape de migration,
 // pour qu'une réinstallation conserve les données.
-enum SchemaV8: VersionedSchema {
-    static let versionIdentifier = Schema.Version(8, 0, 0)
+enum SchemaV9: VersionedSchema {
+    static let versionIdentifier = Schema.Version(9, 0, 0)
     static var models: [any PersistentModel.Type] {
         [Exercise.self, WorkoutTemplate.self, TemplateExercise.self,
          WorkoutSession.self, SessionExercise.self, SetEntry.self, BodyWeight.self,
-         MuscleGoal.self, PlannedDay.self, Program.self]
+         MuscleGoal.self, PlannedDay.self, Program.self,
+         NutritionProfile.self, Food.self, FoodEntry.self]
     }
 
     @Model final class Exercise {
@@ -207,22 +208,103 @@ enum SchemaV8: VersionedSchema {
             self.position = position
         }
     }
+
+    /// Les informations du calculateur de calories. Une seule fiche.
+    @Model final class NutritionProfile {
+        var weightKg: Double
+        /// 0,2 pour 20 %.
+        var bodyFat: Double
+        var activity: Double
+        var surplus: Double
+        var deficit: Double
+        var proteinPerKg: Double
+        var fatPerKg: Double
+        /// « cut » ou « bulk ».
+        var goal: String
+        /// La dernière pesée remplace le poids saisi.
+        var followsWeighIns: Bool
+
+        init(weightKg: Double, bodyFat: Double, activity: Double, surplus: Double, deficit: Double,
+             proteinPerKg: Double, fatPerKg: Double, goal: String, followsWeighIns: Bool) {
+            self.weightKg = weightKg
+            self.bodyFat = bodyFat
+            self.activity = activity
+            self.surplus = surplus
+            self.deficit = deficit
+            self.proteinPerKg = proteinPerKg
+            self.fatPerKg = fatPerKg
+            self.goal = goal
+            self.followsWeighIns = followsWeighIns
+        }
+    }
+
+    /// Valeurs pour 100 g, 100 ml ou une pièce.
+    @Model final class Food {
+        var name: String
+        var unit: String
+        var protein: Double
+        var carbs: Double
+        var fat: Double
+        var kcal: Double
+
+        init(name: String, unit: String, protein: Double, carbs: Double, fat: Double, kcal: Double) {
+            self.name = name
+            self.unit = unit
+            self.protein = protein
+            self.carbs = carbs
+            self.fat = fat
+            self.kcal = kcal
+        }
+    }
+
+    /// Un aliment mangé. Il garde sa copie des valeurs : modifier la liste ne réécrit pas le journal.
+    @Model final class FoodEntry {
+        /// 20261228.
+        var day: Int
+        var meal: Int
+        var createdAt: Date
+        var name: String
+        var unit: String
+        var quantity: Double
+        var protein: Double
+        var carbs: Double
+        var fat: Double
+        var kcal: Double
+
+        init(day: Int, meal: Int, createdAt: Date, name: String, unit: String, quantity: Double,
+             protein: Double, carbs: Double, fat: Double, kcal: Double) {
+            self.day = day
+            self.meal = meal
+            self.createdAt = createdAt
+            self.name = name
+            self.unit = unit
+            self.quantity = quantity
+            self.protein = protein
+            self.carbs = carbs
+            self.fat = fat
+            self.kcal = kcal
+        }
+    }
 }
 
-typealias Exercise = SchemaV8.Exercise
-typealias WorkoutTemplate = SchemaV8.WorkoutTemplate
-typealias TemplateExercise = SchemaV8.TemplateExercise
-typealias WorkoutSession = SchemaV8.WorkoutSession
-typealias SessionExercise = SchemaV8.SessionExercise
-typealias SetEntry = SchemaV8.SetEntry
-typealias BodyWeight = SchemaV8.BodyWeight
-typealias MuscleGoal = SchemaV8.MuscleGoal
-typealias PlannedDay = SchemaV8.PlannedDay
-typealias Program = SchemaV8.Program
+typealias Exercise = SchemaV9.Exercise
+typealias WorkoutTemplate = SchemaV9.WorkoutTemplate
+typealias TemplateExercise = SchemaV9.TemplateExercise
+typealias WorkoutSession = SchemaV9.WorkoutSession
+typealias SessionExercise = SchemaV9.SessionExercise
+typealias SetEntry = SchemaV9.SetEntry
+typealias BodyWeight = SchemaV9.BodyWeight
+typealias MuscleGoal = SchemaV9.MuscleGoal
+typealias PlannedDay = SchemaV9.PlannedDay
+typealias Program = SchemaV9.Program
+typealias NutritionProfile = SchemaV9.NutritionProfile
+typealias Food = SchemaV9.Food
+typealias FoodEntry = SchemaV9.FoodEntry
 
 enum MigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self, SchemaV8.self]
+        [SchemaV1.self, SchemaV2.self, SchemaV3.self, SchemaV4.self, SchemaV5.self, SchemaV6.self, SchemaV7.self, SchemaV8.self,
+         SchemaV9.self]
     }
     static var stages: [MigrationStage] {
         // Seulement des champs facultatifs ou avec valeur par défaut ajoutés : la migration automatique suffit.
@@ -234,6 +316,7 @@ enum MigrationPlan: SchemaMigrationPlan {
             .lightweight(fromVersion: SchemaV5.self, toVersion: SchemaV6.self),
             .lightweight(fromVersion: SchemaV6.self, toVersion: SchemaV7.self),
             .lightweight(fromVersion: SchemaV7.self, toVersion: SchemaV8.self),
+            .lightweight(fromVersion: SchemaV8.self, toVersion: SchemaV9.self),
         ]
     }
 }

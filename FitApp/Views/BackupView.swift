@@ -32,13 +32,18 @@ struct BackupView: View {
     @State private var importing = false
     @State private var pending: Backup?
     @State private var message: String?
+    @AppStorage(ExternalBackup.nameKey) private var folderName: String?
+    @AppStorage(ExternalBackup.dateKey) private var automaticDate = 0.0
+    @AppStorage(ExternalBackup.errorKey) private var automaticError: String?
+    @State private var choosingFolder = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                automaticCard
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Sauvegarder").font(.headline)
-                    Text("Programmes, carnet, corbeille, pesées et préférences. Le fichier n'est pas chiffré. Range-le hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
+                    Text("Programmes, carnet, corbeille, pesées, nutrition et préférences. Le fichier n'est pas chiffré. Range-le hors de l'app, par exemple dans iCloud Drive : supprimer FitApp efface tes données.")
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     if lastBackup > 0 {
                         Text("Dernière sauvegarde : \(Date(timeIntervalSince1970: lastBackup).formatted(date: .long, time: .shortened))")
@@ -107,6 +112,42 @@ struct BackupView: View {
         }
         .sheet(item: $pending) { backup in
             RestorePreviewView(backup: backup) { restore(backup) }
+        }
+    }
+
+    private var automaticCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sauvegarde automatique").font(.headline)
+            Text("Après chaque séance et en quittant l'app, une copie va dans le dossier de ton choix, par exemple dans iCloud Drive. Un fichier par jour, \(ExternalBackup.limit) gardés, non chiffrés.")
+                .font(.subheadline).foregroundStyle(Theme.secondary)
+            if let folderName {
+                Label("Dossier : \(folderName)", systemImage: "folder")
+                if automaticDate > 0 {
+                    Text("Dernière copie : \(Date(timeIntervalSince1970: automaticDate).formatted(date: .long, time: .shortened))")
+                        .font(.caption).foregroundStyle(Theme.secondary)
+                }
+                if let automaticError {
+                    Label("Copie non faite : \(automaticError) Choisis à nouveau le dossier.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(Theme.alert)
+                }
+            }
+            Button(folderName == nil ? "Choisir un dossier" : "Changer de dossier") { choosingFolder = true }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .buttonStyle(.bordered)
+            if folderName != nil {
+                Button("Désactiver", role: .destructive) { ExternalBackup.shared.disable() }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .card()
+        // Attaché à la carte : deux sélecteurs sur la même vue se masquent.
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            do {
+                try ExternalBackup.shared.choose(result.get())
+                Task { await ExternalBackup.shared.run(context) }
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 

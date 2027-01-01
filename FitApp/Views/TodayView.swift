@@ -98,6 +98,11 @@ struct TodayView: View {
                 } label: {
                     Label("Santé et montre", systemImage: "heart.text.square")
                 }
+                NavigationLink {
+                    PadlocksView()
+                } label: {
+                    Label("Cadenas", systemImage: "lock")
+                }
             }
         }
     }

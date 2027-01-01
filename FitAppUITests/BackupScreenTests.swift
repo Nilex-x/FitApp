@@ -9,6 +9,7 @@ final class BackupScreenTests: XCTestCase {
         app.buttons["Sauvegarde"].tap()
         let export = app.buttons["Exporter la sauvegarde"]
         XCTAssertTrue(export.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Choisir un dossier"].exists)
         add(screenshot(app, "ecran"))
         export.tap()
         // Le sélecteur d'iOS propose d'enregistrer ou de déplacer le fichier.

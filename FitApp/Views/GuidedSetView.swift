@@ -64,12 +64,24 @@ struct GuidedSetView: View {
                      : set.setKind == .unilateral ? "Répétitions par côté" : "Répétitions réussies").font(.subheadline)
                 HStack {
                     adjust("minus", "Une rep de moins") { update(max(0, set.reps - 1)) }
-                    Text("\(set.reps)").font(.system(size: 44, weight: .bold, design: .rounded))
+                    TextField("0", value: Binding(get: { set.reps }, set: { update(max(0, $0)) }), format: .number)
+                        .keyboardType(.numberPad).focused(editing)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
                         .monospacedDigit().frame(maxWidth: .infinity)
-                        .accessibilityLabel("\(set.reps) répétitions réussies")
+                        .accessibilityLabel("Répétitions réussies")
                     adjust("plus", "Une rep de plus") { update(set.reps + 1) }
                 }
             }.card()
+            // Proposé avant la toute première série d'un exercice sans échauffement.
+            if Store.canRampUp(entry), !entry.sets.contains(where: \.isWarmup) {
+                Button("Ajouter l'échauffement (40 · 60 · 80 %)", systemImage: "flame") {
+                    editing.wrappedValue = false
+                    Store.rampUp(entry, in: context)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .buttonStyle(.bordered)
+            }
             if previous != nil, let exercise = entry.exercise {
                 howTo(exercise)
             }
