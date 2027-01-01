@@ -157,3 +157,11 @@ Développée avec les recommandations de la proposition pour les 9 décisions.
 - [ ] Exporter une sauvegarde **avant** d'installer (la base change de format)
 - [ ] Les valeurs des aliments corrigés contre les étiquettes
 - [ ] La bibliothèque d’exercices, désormais ouverte depuis l’onglet Programmes
+
+## Réinstallation automatique (profil gratuit de 7 jours)
+
+- [x] `Scripts/reinstallation/` : chaque nuit à 23 h, quand il reste 3 jours ou moins, le Mac renouvelle le profil, re-signe la dernière compilation Xcode pour iPhone, sauvegarde les données puis réinstalle
+- [x] Installation : `Scripts/reinstallation/installer.sh <identifiant iPhone>` (à relancer si le script, les identifiants ou les droits de l'app changent)
+- [x] Premier essai forcé réussi le 31/12/2026, données conservées
+- [ ] Ouvrir l'app sur l'iPhone et vérifier que les séances et le widget sont là
+- [ ] Vérifier dans `~/Library/Application Support/FitApp-resign/journal.log` qu'un premier renouvellement de nuit réussit
